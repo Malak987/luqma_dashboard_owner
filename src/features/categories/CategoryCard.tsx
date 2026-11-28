@@ -49,6 +49,8 @@ interface CategoryCardProps {
   category: MenuCategoryData;
   tone: number;
   disabled: boolean;
+  selected?: boolean;
+  onSelect?: (category: MenuCategoryData) => void;
   onToggleActive: (category: MenuCategoryData, nextActive: boolean) => void;
   onEdit: (category: MenuCategoryData) => void;
 }
@@ -62,6 +64,8 @@ export function CategoryCard({
   category,
   tone,
   disabled,
+  selected = false,
+  onSelect,
   onToggleActive,
   onEdit,
 }: CategoryCardProps) {
@@ -73,35 +77,45 @@ export function CategoryCard({
   const secondaryName = locale === 'ar' ? category.nameEn : category.nameAr;
 
   return (
-    <article className={styles.card}>
-      <div className={styles.cardTop}>
-        <CategoryTileImage name={primaryName} imageUrl={category.imageUrl} tone={tone} />
-        <Badge tone={category.isActive ? 'success' : 'neutral'} dot>
-          {category.isActive ? t('categories.statusActive') : t('categories.statusHidden')}
-        </Badge>
-      </div>
+    <article
+      className={styles.card}
+      data-selected={selected ? 'true' : undefined}
+    >
+      <button
+        type="button"
+        className={styles.cardSelectArea}
+        aria-pressed={selected}
+        onClick={() => onSelect?.(category)}
+      >
+        <div className={styles.cardTop}>
+          <CategoryTileImage name={primaryName} imageUrl={category.imageUrl} tone={tone} />
+          <Badge tone={category.isActive ? 'success' : 'neutral'} dot>
+            {category.isActive ? t('categories.statusActive') : t('categories.statusHidden')}
+          </Badge>
+        </div>
 
-      <h2 className={styles.name} dir="auto">
-        {primaryName}
-      </h2>
-      {secondaryName && secondaryName !== primaryName && (
-        <p className={styles.secondaryName} dir="auto">
-          {secondaryName}
-        </p>
-      )}
+        <h2 className={styles.name} dir="auto">
+          {primaryName}
+        </h2>
+        {secondaryName && secondaryName !== primaryName && (
+          <p className={styles.secondaryName} dir="auto">
+            {secondaryName}
+          </p>
+        )}
 
-      <div className={styles.metaRow}>
-        <span className={styles.items}>
-          {t('categories.itemsCount', {
-            count: formatNumber(category.itemsCount, locale),
-          })}
-        </span>
-        <span className={styles.orderTag}>
-          {t('categories.displayOrder', {
-            order: formatNumber(category.displayOrder, locale),
-          })}
-        </span>
-      </div>
+        <div className={styles.metaRow}>
+          <span className={styles.items}>
+            {t('categories.itemsCount', {
+              count: formatNumber(category.itemsCount, locale),
+            })}
+          </span>
+          <span className={styles.orderTag}>
+            {t('categories.displayOrder', {
+              order: formatNumber(category.displayOrder, locale),
+            })}
+          </span>
+        </div>
+      </button>
 
       <div className={styles.cardFooter}>
         <Switch

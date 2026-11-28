@@ -60,6 +60,7 @@ const sampleStorePayload = {
   iconUrl: '/images/stores/nile-grill.png',
   descriptionAr: 'مشويات شرقية طازجة يوميًا',
   descriptionEn: 'Fresh charcoal grills prepared daily',
+  mainCategoryId: 'f4b8e2d1-9c3a-4f7b-8e20-1d4c6a9b3e77',
   mainCategoryNameAr: 'مشويات',
   mainCategoryNameEn: 'Grills',
   openTime: '10:00:00',
@@ -69,8 +70,17 @@ const sampleStorePayload = {
   ratingsCount: 128,
   deliveryTimeMinutes: 35,
   deliveryFee: 20,
+  latitude: 26.5569,
+  longitude: 31.6948,
   isActive: true,
   isOpenNow: true,
+  cuisines: [
+    {
+      id: 'e6b2d4f8-7a1c-4e9b-8d30-2f5c6a1b7e66',
+      nameAr: 'شرقي',
+      nameEn: 'Oriental',
+    },
+  ],
   images: ['/images/stores/cover-1.jpg', { imageUrl: '/images/stores/cover-2.jpg' }],
 };
 
@@ -83,6 +93,7 @@ const sampleStore: OwnerStore = {
   iconUrl: '/images/stores/nile-grill.png',
   descriptionAr: 'مشويات شرقية طازجة يوميًا',
   descriptionEn: 'Fresh charcoal grills prepared daily',
+  mainCategoryId: 'f4b8e2d1-9c3a-4f7b-8e20-1d4c6a9b3e77',
   mainCategoryNameAr: 'مشويات',
   mainCategoryNameEn: 'Grills',
   openTime: '10:00:00',
@@ -92,8 +103,17 @@ const sampleStore: OwnerStore = {
   ratingsCount: 128,
   deliveryTimeMinutes: 35,
   deliveryFee: 20,
+  latitude: 26.5569,
+  longitude: 31.6948,
   isActive: true,
   isOpenNow: true,
+  cuisines: [
+    {
+      id: 'e6b2d4f8-7a1c-4e9b-8d30-2f5c6a1b7e66',
+      nameAr: 'شرقي',
+      nameEn: 'Oriental',
+    },
+  ],
   images: ['/images/stores/cover-1.jpg', '/images/stores/cover-2.jpg'],
 };
 
@@ -159,7 +179,12 @@ function renderWithProviders(
     scope: ownerScope,
     status: 'success',
     error: null,
+    saving: false,
+    saveError: null,
     reload: async () => undefined,
+    updateStore: async () => undefined,
+    uploadIcon: async () => undefined,
+    clearSaveError: () => undefined,
     ...options.storeValue,
   };
 
@@ -438,5 +463,47 @@ describe('Dashboard restaurant identity and menu category UI', () => {
     expect(htmlAr).toContain('العنوان');
     expect(htmlAr).not.toContain(ownerSession.user.userId);
     expect(htmlAr).not.toContain('معرّف المستخدم');
+  });
+
+  it('renders RestaurantSettingsCard in read-only and edit modes across EN/AR, RTL/LTR, and light/dark themes without exposing internal IDs', () => {
+    // Read-only mode shows Edit button and localized details, never internal IDs
+    const readOnlyAr = renderWithProviders(createElement(RestaurantSettingsCard), {
+      locale: 'ar',
+      theme: 'light',
+    });
+    expect(readOnlyAr).toContain('تعديل');
+    expect(readOnlyAr).toContain('مطعم النيل للمشويات');
+    expect(readOnlyAr).toContain('شرقي');
+    expect(readOnlyAr).not.toContain(storeId);
+    expect(readOnlyAr).not.toContain(sampleStore.mainCategoryId!);
+    expect(readOnlyAr).not.toContain(sampleStore.cuisines[0].id!);
+
+    // Edit mode in English LTR dark theme
+    const editEnDark = renderWithProviders(
+      createElement(RestaurantSettingsCard, { initialEditing: true }),
+      { locale: 'en', theme: 'dark' },
+    );
+    expect(editEnDark).toContain('Save changes');
+    expect(editEnDark).toContain('Cancel');
+    expect(editEnDark).toContain('Basic information');
+    expect(editEnDark).toContain('Delivery &amp; pricing');
+    expect(editEnDark).toContain('Nile Grill House');
+    expect(editEnDark).toContain('dir="rtl"');
+    expect(editEnDark).toContain('dir="ltr"');
+    expect(editEnDark).toContain('Owner store updates require backend authorization');
+    expect(editEnDark).not.toContain(storeId);
+    expect(editEnDark).not.toContain('ownerPassword');
+    expect(editEnDark).not.toContain('ownerEmail');
+
+    // Edit mode in Arabic RTL light theme
+    const editArLight = renderWithProviders(
+      createElement(RestaurantSettingsCard, { initialEditing: true }),
+      { locale: 'ar', theme: 'light' },
+    );
+    expect(editArLight).toContain('حفظ التغييرات');
+    expect(editArLight).toContain('إلغاء');
+    expect(editArLight).toContain('المعلومات الأساسية');
+    expect(editArLight).toContain('تحديث بيانات المطعم يتطلب صلاحية المالك في الخادم');
+    expect(editArLight).not.toContain(storeId);
   });
 });

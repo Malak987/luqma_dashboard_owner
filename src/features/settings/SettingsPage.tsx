@@ -37,10 +37,13 @@ export default function SettingsPage() {
         <p>{t('settings.previewNote')}</p>
       </div>
 
+      <div className={styles.storeSection}>
+        <RestaurantSettingsCard />
+      </div>
+
       <div className={styles.grid}>
         <div className={styles.column}>
           <ProfileSettingsCard />
-          <RestaurantSettingsCard />
 
           <SectionCard
             title={t('settings.notificationsTitle')}

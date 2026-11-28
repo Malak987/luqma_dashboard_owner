@@ -2,6 +2,12 @@ import type { ApiEnvelope } from '../../../lib/api/envelope';
 
 export type PriceLevel = 1 | 2 | 3;
 
+export interface StoreCuisineData {
+  id?: string | null;
+  nameAr?: string | null;
+  nameEn?: string | null;
+}
+
 /** Verified response payload returned by GET /api/Store/GetById/{id}. */
 export interface StoreDetailsData {
   id: string;
@@ -12,6 +18,7 @@ export interface StoreDetailsData {
   iconUrl: string | null;
   descriptionAr: string | null;
   descriptionEn: string | null;
+  mainCategoryId?: string | null;
   mainCategoryNameAr: string | null;
   mainCategoryNameEn: string | null;
   openTime: string | null;
@@ -21,8 +28,11 @@ export interface StoreDetailsData {
   ratingsCount: number | null;
   deliveryTimeMinutes: number | null;
   deliveryFee: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
   isActive: boolean;
   isOpenNow: boolean | null;
+  cuisines?: unknown;
   images: unknown;
 }
 

@@ -1,7 +1,7 @@
 import { apiRequest } from '../../../lib/api/client';
 import { isApiEnvelope } from '../../../lib/api/envelope';
 import { ApiError } from '../../../lib/api/errors';
-import { createFileFormData } from '../../../lib/api/upload';
+import { createFileFormData, extractUploadedPath } from '../../../lib/api/upload';
 import {
   requireOwnerStoreScope,
   isUuid,
@@ -14,6 +14,33 @@ import type {
   SetStoreActiveRequest,
   StoreDetailsResponse,
 } from './store.types';
+
+/**
+ * Explicit runtime permission gate for Owner Store mutations.
+ * Inspected backend source (StoreController.cs) restricts Update, UploadIcon,
+ * and SetActive to [Authorize(Roles = "Admin,SuperAdmin")] with no OwnerId
+ * ownership check in UpdateStoreCommandHandler. Deployed Swagger omits
+ * per-endpoint role metadata and UploadIcon response schemas.
+ * All three mutations remain safely blocked until backend Owner authorization
+ * and ownership enforcement are verified.
+ */
+export const OWNER_STORE_MUTATION_PERMISSIONS = {
+  update: false,
+  uploadIcon: false,
+  setActive: false,
+} as const;
+
+export type StoreUpdateExecutor = (
+  scope: OwnerStoreScope | null | undefined,
+  request: OwnerStoreUpdateRequest,
+  signal?: AbortSignal,
+) => Promise<void>;
+
+export type StoreIconUploadExecutor = (
+  scope: OwnerStoreScope | null | undefined,
+  file: File,
+  signal?: AbortSignal,
+) => Promise<string | undefined>;
 
 /**
  * GET /api/Store/GetById/{id} — loads only the restaurant associated with the
@@ -166,6 +193,11 @@ export function serializeStoreActiveRequest(value: unknown): SetStoreActiveReque
   return { isActive: (value as SetStoreActiveRequest).isActive };
 }
 
+/** Builds PUT /api/Store/Update/{id} strictly from a verified OwnerStoreScope. */
+export function storeUpdatePath(scope: OwnerStoreScope | null | undefined): string {
+  return `/api/Store/Update/${requireOwnerStoreScope(scope).storeId}`;
+}
+
 /**
  * Builds the activation path only from a verified scope. The operation itself
  * remains blocked because the reviewed backend evidence limits it to
@@ -173,6 +205,34 @@ export function serializeStoreActiveRequest(value: unknown): SetStoreActiveReque
  */
 export function storeActivePath(scope: OwnerStoreScope | null | undefined): string {
   return `/api/Store/SetActive/${requireOwnerStoreScope(scope).storeId}`;
+}
+
+/**
+ * Prepares the multipart FormData payload for POST /api/Store/UploadIcon using
+ * the exact documented `File` field name without inventing undocumented file
+ * size or MIME restrictions. Rejects non-File or empty 0-byte inputs.
+ */
+export function prepareStoreIconUpload(
+  scope: OwnerStoreScope | null | undefined,
+  file: unknown,
+): FormData {
+  requireOwnerStoreScope(scope);
+  if (typeof File === 'undefined' || !(file instanceof File) || file.size === 0) {
+    throw new ApiError('invalid-request', 'The selected file is invalid.');
+  }
+  return createFileFormData(file);
+}
+
+/**
+ * Parses a POST /api/Store/UploadIcon response strictly via the shared upload
+ * extractor. Rejects failed envelopes and returns undefined for undocumented or
+ * unsafe values so an existing valid iconUrl is always preserved.
+ */
+export function parseStoreUploadIconResponse(response: unknown): string | undefined {
+  if (isApiEnvelope(response) && response.isSucceeded === false) {
+    throw new ApiError('business', 'Store icon upload failed.');
+  }
+  return extractUploadedPath(response);
 }
 
 /**
@@ -201,9 +261,8 @@ export async function uploadOwnerStoreIcon(
   scope: OwnerStoreScope | null | undefined,
   file: File,
   signal?: AbortSignal,
-): Promise<void> {
-  requireOwnerStoreScope(scope);
-  createFileFormData(file);
+): Promise<string | undefined> {
+  prepareStoreIconUpload(scope, file);
   void signal;
   throw ownerOperationUnavailable('uploadIcon');
 }
