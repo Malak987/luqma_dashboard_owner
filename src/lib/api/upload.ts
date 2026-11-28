@@ -54,7 +54,7 @@ export function isUsableUploadedImagePath(value: unknown): value is string {
   return trimmed.startsWith('/') || trimmed.includes('/');
 }
 
-function extractUploadedPath(response: unknown): string | undefined {
+export function extractUploadedPath(response: unknown): string | undefined {
   if (!isApiEnvelope(response) || !response.isSucceeded) {
     return undefined;
   }

@@ -85,7 +85,7 @@ export function Dialog({
     return null;
   }
 
-  return createPortal(
+  const content = (
     <div
       className={cx(styles.overlay, placement === 'end' && styles.overlayEnd)}
       onMouseDown={(event) => {
@@ -120,7 +120,12 @@ export function Dialog({
         <div className={styles.body}>{children}</div>
         {footer && <footer className={styles.footer}>{footer}</footer>}
       </div>
-    </div>,
-    document.body,
+    </div>
   );
+
+  if (typeof document === 'undefined') {
+    return content;
+  }
+
+  return createPortal(content, document.body);
 }

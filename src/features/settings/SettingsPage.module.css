@@ -21,6 +21,10 @@
   margin-block-start: 1px;
 }
 
+.storeSection {
+  margin-block-end: 14px;
+}
+
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

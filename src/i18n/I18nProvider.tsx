@@ -6,7 +6,7 @@ import { directionFor, isLocale, type Locale } from './locale';
 
 function readInitialLocale(): Locale {
   if (typeof window === 'undefined') {
-    return 'en';
+    return 'ar';
   }
 
   const fromQuery = new URLSearchParams(window.location.search).get('lang');
@@ -19,7 +19,7 @@ function readInitialLocale(): Locale {
     return stored;
   }
 
-  return 'en';
+  return 'ar';
 }
 
 function interpolate(template: string, vars?: Record<string, string | number>): string {
