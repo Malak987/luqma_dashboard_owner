@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Hash, Phone } from 'lucide-react';
+import { Phone } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Dialog } from '../../../components/ui/Dialog';
 import { Input } from '../../../components/ui/Field';
+import { Badge } from '../../../components/ui/Primitives';
 import { useI18n } from '../../../i18n/context';
 import type { TranslationKey } from '../../../i18n/en';
 import { ApiError } from '../../../lib/api/errors';
@@ -12,9 +13,16 @@ import {
   DELIVERY_DRIVER_LIMITS,
   validateDeliveryDriverForm,
   type DeliveryDriverFormErrorCode,
-  type DeliveryDriverFormErrors,
 } from '../domain/deliveryDriverForm';
+import {
+  PLATE_LIMITS,
+  formatMotorcyclePlateValue,
+  parseMotorcyclePlate,
+  validateMotorcyclePlateParts,
+  type MotorcyclePlateErrorCode,
+} from '../domain/motorcyclePlate';
 import { DeliveryDriverVisual } from './DeliveryDriverVisual';
+import { EgyptianMotoPlate } from './EgyptianMotoPlate';
 import styles from './DeliveryDriverFormDialog.module.css';
 
 interface DeliveryDriverFormDialogProps {
@@ -25,13 +33,26 @@ interface DeliveryDriverFormDialogProps {
   onSubmit: (input: DeliveryDriverInput) => Promise<void>;
 }
 
-const errorKeys: Record<DeliveryDriverFormErrorCode, TranslationKey> = {
+type CombinedFormErrorCode = DeliveryDriverFormErrorCode | MotorcyclePlateErrorCode;
+
+interface DialogFormErrors {
+  name?: DeliveryDriverFormErrorCode;
+  phoneNumber?: DeliveryDriverFormErrorCode;
+  plateLetters?: MotorcyclePlateErrorCode;
+  plateNumbers?: MotorcyclePlateErrorCode;
+}
+
+const errorKeys: Record<CombinedFormErrorCode, TranslationKey> = {
   nameRequired: 'deliveryDrivers.errNameRequired',
   nameMaxLength: 'deliveryDrivers.errNameMaxLength',
   phoneRequired: 'deliveryDrivers.errPhoneRequired',
   phoneInvalid: 'deliveryDrivers.errPhoneInvalid',
   motorcycleRequired: 'deliveryDrivers.errMotorcycleRequired',
   motorcycleMaxLength: 'deliveryDrivers.errMotorcycleMaxLength',
+  plateLettersRequired: 'deliveryDrivers.errPlateLettersRequired',
+  plateLettersInvalid: 'deliveryDrivers.errPlateLettersInvalid',
+  plateNumbersRequired: 'deliveryDrivers.errPlateNumbersRequired',
+  plateNumbersInvalid: 'deliveryDrivers.errPlateNumbersInvalid',
 };
 
 export function DeliveryDriverFormDialog({
@@ -42,14 +63,18 @@ export function DeliveryDriverFormDialog({
   onSubmit,
 }: DeliveryDriverFormDialogProps) {
   const { t } = useI18n();
+  const initialPlate =
+    mode === 'edit' && driver
+      ? parseMotorcyclePlate(driver.motorcycleNumber)
+      : { letters: '', numbers: '' };
+
   const [name, setName] = useState(() => (mode === 'edit' && driver ? driver.name : ''));
   const [phoneNumber, setPhoneNumber] = useState(() =>
     mode === 'edit' && driver ? driver.phoneNumber : '',
   );
-  const [motorcycleNumber, setMotorcycleNumber] = useState(() =>
-    mode === 'edit' && driver ? driver.motorcycleNumber : '',
-  );
-  const [errors, setErrors] = useState<DeliveryDriverFormErrors>({});
+  const [plateLetters, setPlateLetters] = useState(() => initialPlate.letters);
+  const [plateNumbers, setPlateNumbers] = useState(() => initialPlate.numbers);
+  const [errors, setErrors] = useState<DialogFormErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const submittingRef = useRef(false);
@@ -61,13 +86,16 @@ export function DeliveryDriverFormDialog({
     }
 
     if (mode === 'edit' && driver) {
+      const parsed = parseMotorcyclePlate(driver.motorcycleNumber);
       setName(driver.name);
       setPhoneNumber(driver.phoneNumber);
-      setMotorcycleNumber(driver.motorcycleNumber);
+      setPlateLetters(parsed.letters);
+      setPlateNumbers(parsed.numbers);
     } else {
       setName('');
       setPhoneNumber('');
-      setMotorcycleNumber('');
+      setPlateLetters('');
+      setPlateNumbers('');
     }
 
     setErrors({});
@@ -78,7 +106,6 @@ export function DeliveryDriverFormDialog({
   const previewIsActive = mode === 'edit' && driver ? driver.isActive : true;
   const previewName = name.trim() || t('deliveryDrivers.previewUnnamed');
   const previewPhone = phoneNumber.trim() || t('deliveryDrivers.notProvided');
-  const previewPlate = motorcycleNumber.trim() || t('deliveryDrivers.platePlaceholder');
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -86,9 +113,34 @@ export function DeliveryDriverFormDialog({
       return;
     }
 
-    const nextErrors = validateDeliveryDriverForm({ name, phoneNumber, motorcycleNumber });
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) {
+    const plateErrors = validateMotorcyclePlateParts({
+      letters: plateLetters,
+      numbers: plateNumbers,
+    });
+    const combinedMotorcycleNumber = formatMotorcyclePlateValue({
+      letters: plateLetters,
+      numbers: plateNumbers,
+    });
+    const baseErrors = validateDeliveryDriverForm({
+      name,
+      phoneNumber,
+      motorcycleNumber: combinedMotorcycleNumber,
+    });
+
+    const nextErrors: DialogFormErrors = {
+      name: baseErrors.name,
+      phoneNumber: baseErrors.phoneNumber,
+      plateLetters: plateErrors.plateLetters,
+      plateNumbers: plateErrors.plateNumbers,
+    };
+
+    if (
+      nextErrors.name ||
+      nextErrors.phoneNumber ||
+      nextErrors.plateLetters ||
+      nextErrors.plateNumbers
+    ) {
+      setErrors(nextErrors);
       return;
     }
 
@@ -100,7 +152,7 @@ export function DeliveryDriverFormDialog({
       await onSubmit({
         name: name.trim(),
         phoneNumber: phoneNumber.trim(),
-        motorcycleNumber: motorcycleNumber.trim(),
+        motorcycleNumber: combinedMotorcycleNumber,
       });
     } catch (caught) {
       const forbidden =
@@ -159,20 +211,23 @@ export function DeliveryDriverFormDialog({
         >
           <div className={styles.previewHeader}>
             <span className={styles.previewTitle}>{t('deliveryDrivers.previewTitle')}</span>
-            <span
-              className={cx(
-                styles.plateBadge,
-                !motorcycleNumber.trim() && styles.plateBadgeEmpty,
-              )}
-              dir="auto"
-            >
-              <span className={styles.plateStripe} aria-hidden="true" />
-              <span className={styles.plateText}>{previewPlate}</span>
-            </span>
+            <Badge tone={previewIsActive ? 'success' : 'neutral'} dot>
+              {previewIsActive
+                ? t('deliveryDrivers.statusActive')
+                : t('deliveryDrivers.statusInactive')}
+            </Badge>
           </div>
 
           <div className={styles.previewStage}>
-            <DeliveryDriverVisual isActive={previewIsActive} size="lg" />
+            <div className={styles.previewScooter}>
+              <DeliveryDriverVisual isActive={previewIsActive} size="md" />
+            </div>
+            <EgyptianMotoPlate
+              letters={plateLetters}
+              numbers={plateNumbers}
+              isActive={previewIsActive}
+              size="lg"
+            />
           </div>
 
           <div className={styles.previewFooter}>
@@ -234,23 +289,45 @@ export function DeliveryDriverFormDialog({
           required
         />
 
-        <Input
-          label={t('deliveryDrivers.fieldMotorcycle')}
-          placeholder={t('deliveryDrivers.fieldMotorcyclePlaceholder')}
-          value={motorcycleNumber}
-          maxLength={DELIVERY_DRIVER_LIMITS.maxMotorcycleLength}
-          startIcon={<Hash size={15} strokeWidth={1.7} aria-hidden="true" />}
-          onChange={(event) => {
-            setMotorcycleNumber(event.target.value);
-            setSubmitError(null);
-            if (errors.motorcycleNumber) {
-              setErrors((current) => ({ ...current, motorcycleNumber: undefined }));
-            }
-          }}
-          error={errors.motorcycleNumber ? t(errorKeys[errors.motorcycleNumber]) : undefined}
-          dir="auto"
-          required
-        />
+        <div className={styles.plateFieldset}>
+          <div className={styles.plateInputsGrid}>
+            <Input
+              label={t('deliveryDrivers.fieldPlateLetters')}
+              placeholder={t('deliveryDrivers.fieldPlateLettersPlaceholder')}
+              value={plateLetters}
+              maxLength={PLATE_LIMITS.maxLettersLength}
+              onChange={(event) => {
+                setPlateLetters(event.target.value);
+                setSubmitError(null);
+                if (errors.plateLetters) {
+                  setErrors((current) => ({ ...current, plateLetters: undefined }));
+                }
+              }}
+              error={errors.plateLetters ? t(errorKeys[errors.plateLetters]) : undefined}
+              dir="auto"
+              required
+            />
+
+            <Input
+              label={t('deliveryDrivers.fieldPlateNumbers')}
+              placeholder={t('deliveryDrivers.fieldPlateNumbersPlaceholder')}
+              value={plateNumbers}
+              maxLength={PLATE_LIMITS.maxNumbersLength}
+              inputMode="numeric"
+              onChange={(event) => {
+                setPlateNumbers(event.target.value);
+                setSubmitError(null);
+                if (errors.plateNumbers) {
+                  setErrors((current) => ({ ...current, plateNumbers: undefined }));
+                }
+              }}
+              error={errors.plateNumbers ? t(errorKeys[errors.plateNumbers]) : undefined}
+              dir="ltr"
+              required
+            />
+          </div>
+          <p className={styles.plateHint}>{t('deliveryDrivers.plateHint')}</p>
+        </div>
       </form>
     </Dialog>
   );

@@ -919,6 +919,14 @@ export const ar: Dictionary = {
   'deliveryDrivers.viewTable': 'جدول',
   'deliveryDrivers.plateLabel': 'لوحة',
   'deliveryDrivers.platePlaceholder': 'بدون رقم لوحة',
+  'deliveryDrivers.plateSectionLabel': 'لوحة الدراجة النارية',
+  'deliveryDrivers.fieldPlateLetters': 'حروف اللوحة',
+  'deliveryDrivers.fieldPlateLettersPlaceholder': 'مثال: ص س ف',
+  'deliveryDrivers.fieldPlateNumbers': 'أرقام اللوحة',
+  'deliveryDrivers.fieldPlateNumbersPlaceholder': 'مثال: 3543',
+  'deliveryDrivers.plateHint':
+    'تُجمع الحروف والأرقام تلقائيًا في شكل لوحة الدراجة النارية المصرية.',
+  'deliveryDrivers.plateAria': 'لوحة الدراجة النارية المصرية {plate}',
   'deliveryDrivers.visualAriaActive': 'دراجة توصيل نشطة وجاهزة للانطلاق',
   'deliveryDrivers.visualAriaInactive': 'دراجة توصيل متوقفة وغير نشطة',
   'deliveryDrivers.previewTitle': 'معاينة بطاقة السائق',
@@ -954,4 +962,8 @@ export const ar: Dictionary = {
   'deliveryDrivers.errPhoneInvalid': 'أدخل رقم هاتف صالحًا (من 6 إلى 30 رقمًا أو رمزًا).',
   'deliveryDrivers.errMotorcycleRequired': 'أدخل رقم الدراجة النارية.',
   'deliveryDrivers.errMotorcycleMaxLength': 'يجب ألا يزيد رقم الدراجة النارية عن 50 حرفًا.',
+  'deliveryDrivers.errPlateLettersRequired': 'أدخل حروف اللوحة.',
+  'deliveryDrivers.errPlateLettersInvalid': 'استخدم حروفًا فقط بدون أرقام.',
+  'deliveryDrivers.errPlateNumbersRequired': 'أدخل أرقام اللوحة.',
+  'deliveryDrivers.errPlateNumbersInvalid': 'استخدم أرقامًا فقط بدون حروف.',
 };
