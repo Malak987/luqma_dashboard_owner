@@ -3,9 +3,11 @@ import {
   AlertTriangle,
   Armchair,
   CheckCircle2,
+  LayoutGrid,
   Pencil,
   Plus,
   RefreshCw,
+  Table2,
   Users,
 } from 'lucide-react';
 import { useToast } from '../../components/feedback/ToastContext';
@@ -18,6 +20,7 @@ import { Badge, SegmentedControl, Switch } from '../../components/ui/Primitives'
 import { SearchBox } from '../../components/ui/SearchBox';
 import { useI18n } from '../../i18n/context';
 import { ApiError } from '../../lib/api/errors';
+import { cx } from '../../lib/cx';
 import { formatNumber } from '../../lib/format';
 import { ScopedRequestRunner } from '../../lib/scopedRequest';
 import { getStoreName } from '../store/domain/store';
@@ -29,15 +32,88 @@ import {
   updateTable,
 } from './api/table.api';
 import type { TableData, TableInput } from './api/table.types';
+import { TABLE_TIER_LABEL_KEY, getTableSeatingTier } from './domain/tableSeating';
 import { TableFormDialog } from './ui/TableFormDialog';
+import { TableVisual } from './ui/TableVisual';
 import styles from './TablesPage.module.css';
 
 type StatusFilter = 'all' | 'active' | 'inactive';
 type LoadStatus = 'idle' | 'loading' | 'success' | 'error';
+export type TablesViewMode = 'cards' | 'table';
+
+interface TableSeatingCardProps {
+  table: TableData;
+  busy: boolean;
+  onToggleActive: (table: TableData, nextActive: boolean) => void;
+  onEdit: (table: TableData) => void;
+}
+
+export function TableSeatingCard({
+  table,
+  busy,
+  onToggleActive,
+  onEdit,
+}: TableSeatingCardProps) {
+  const { t, locale } = useI18n();
+  const tier = getTableSeatingTier(table.capacity);
+
+  return (
+    <article
+      className={cx(styles.seatingCard, !table.isActive && styles.seatingCardInactive)}
+      data-table-active={table.isActive ? 'true' : 'false'}
+      data-table-tier={tier}
+    >
+      <div className={styles.cardStage}>
+        <div className={styles.cardStageTop}>
+          <span className={styles.tierPill}>{t(TABLE_TIER_LABEL_KEY[tier])}</span>
+          <Badge tone={table.isActive ? 'success' : 'neutral'} dot>
+            {table.isActive ? t('tables.statusActive') : t('tables.statusInactive')}
+          </Badge>
+        </div>
+
+        <TableVisual
+          capacity={table.capacity}
+          isActive={table.isActive}
+          size="md"
+        />
+      </div>
+
+      <div className={styles.cardBody}>
+        <div className={styles.cardInfo}>
+          <h3 className={styles.cardTitle} dir="auto">
+            {table.name}
+          </h3>
+          <span className={styles.capacityCell}>
+            <Users size={13} strokeWidth={1.85} aria-hidden="true" />
+            {t('tables.seatsCount', { count: formatNumber(table.capacity, locale) })}
+          </span>
+        </div>
+
+        <div className={styles.actionsCell}>
+          <Switch
+            checked={table.isActive}
+            disabled={busy}
+            label={t('tables.toggleActiveAria', { name: table.name })}
+            onChange={(next) => onToggleActive(table, next)}
+          />
+          <IconButton
+            label={t('tables.editAria', { name: table.name })}
+            size="sm"
+            disabled={busy}
+            onClick={() => onEdit(table)}
+          >
+            <Pencil size={14} strokeWidth={1.8} aria-hidden="true" />
+          </IconButton>
+        </div>
+      </div>
+    </article>
+  );
+}
 
 /**
  * Owner-facing Tables management page scoped strictly to the authenticated
- * Owner's trusted Store scope (`useStore().scope`). Supports list (active &
+ * Owner's trusted Store scope (`useStore().scope`). Defaults to visual top-down
+ * seating cards with a quick switcher to table view. Supports list (active &
  * inactive), create, edit, and activate/deactivate. Delete is not exposed.
  */
 export default function TablesPage() {
@@ -50,6 +126,7 @@ export default function TablesPage() {
   const [error, setError] = useState<unknown>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<StatusFilter>('all');
+  const [viewMode, setViewMode] = useState<TablesViewMode>('cards');
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogMode, setDialogMode] = useState<'create' | 'edit'>('create');
@@ -237,16 +314,25 @@ export default function TablesPage() {
     {
       key: 'name',
       header: t('tables.colName'),
-      render: (table) => (
-        <div className={styles.nameCell}>
-          <span className={styles.tableIcon} aria-hidden="true">
-            <Armchair size={15} strokeWidth={1.8} />
-          </span>
-          <span className={styles.tableName} dir="auto">
-            {table.name}
-          </span>
-        </div>
-      ),
+      render: (table) => {
+        const tier = getTableSeatingTier(table.capacity);
+        return (
+          <div className={styles.nameCell}>
+            <TableVisual
+              capacity={table.capacity}
+              isActive={table.isActive}
+              size="sm"
+              decorative
+            />
+            <div className={styles.nameCopy}>
+              <span className={styles.tableName} dir="auto">
+                {table.name}
+              </span>
+              <span className={styles.tableTierSub}>{t(TABLE_TIER_LABEL_KEY[tier])}</span>
+            </div>
+          </div>
+        );
+      },
     },
     {
       key: 'capacity',
@@ -318,9 +404,16 @@ export default function TablesPage() {
       />
 
       {status === 'loading' || status === 'idle' ? (
-        <div className={styles.loadingList} aria-busy="true" aria-label={t('tables.loading')}>
+        <div
+          className={viewMode === 'cards' ? styles.loadingGrid : styles.loadingList}
+          aria-busy="true"
+          aria-label={t('tables.loading')}
+        >
           {[0, 1, 2, 3].map((slot) => (
-            <div className={styles.skeletonRow} key={slot} />
+            <div
+              className={viewMode === 'cards' ? styles.skeletonCard : styles.skeletonRow}
+              key={slot}
+            />
           ))}
         </div>
       ) : status === 'error' ? (
@@ -403,17 +496,50 @@ export default function TablesPage() {
                   ariaLabel={t('tables.searchPlaceholder')}
                 />
 
-                <SegmentedControl
-                  size="sm"
-                  ariaLabel={t('a11y.status')}
-                  value={filter}
-                  onChange={setFilter}
-                  options={[
-                    { value: 'all', label: t('tables.filterAll'), count: tables.length },
-                    { value: 'active', label: t('tables.filterActive'), count: activeCount },
-                    { value: 'inactive', label: t('tables.filterInactive'), count: inactiveCount },
-                  ]}
-                />
+                <div className={styles.toolbarControls}>
+                  <SegmentedControl
+                    size="sm"
+                    ariaLabel={t('a11y.status')}
+                    value={filter}
+                    onChange={setFilter}
+                    options={[
+                      { value: 'all', label: t('tables.filterAll'), count: tables.length },
+                      { value: 'active', label: t('tables.filterActive'), count: activeCount },
+                      { value: 'inactive', label: t('tables.filterInactive'), count: inactiveCount },
+                    ]}
+                  />
+
+                  <div
+                    className={styles.viewToggle}
+                    role="group"
+                    aria-label={t('tables.viewModeAria')}
+                  >
+                    <button
+                      type="button"
+                      className={cx(
+                        styles.viewToggleBtn,
+                        viewMode === 'cards' && styles.viewToggleBtnActive,
+                      )}
+                      aria-pressed={viewMode === 'cards'}
+                      onClick={() => setViewMode('cards')}
+                    >
+                      <LayoutGrid size={14} strokeWidth={1.9} aria-hidden="true" />
+                      <span>{t('tables.viewCards')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={cx(
+                        styles.viewToggleBtn,
+                        viewMode === 'table' && styles.viewToggleBtnActive,
+                      )}
+                      aria-pressed={viewMode === 'table'}
+                      onClick={() => setViewMode('table')}
+                    >
+                      <Table2 size={14} strokeWidth={1.9} aria-hidden="true" />
+                      <span>{t('tables.viewTable')}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
 
               {filteredTables.length === 0 ? (
@@ -424,6 +550,18 @@ export default function TablesPage() {
                     body={t('tables.noMatchesBody')}
                   />
                 </Panel>
+              ) : viewMode === 'cards' ? (
+                <div className={styles.cardsGrid}>
+                  {filteredTables.map((table) => (
+                    <TableSeatingCard
+                      key={table.id}
+                      table={table}
+                      busy={togglingId !== null}
+                      onToggleActive={(item, next) => void handleToggleActive(item, next)}
+                      onEdit={openEdit}
+                    />
+                  ))}
+                </div>
               ) : (
                 <Panel className={styles.tablePanel}>
                   <DataTable
@@ -435,12 +573,20 @@ export default function TablesPage() {
                       <div className={styles.mobileCard}>
                         <div className={styles.mobileCardTop}>
                           <div className={styles.nameCell}>
-                            <span className={styles.tableIcon} aria-hidden="true">
-                              <Armchair size={15} strokeWidth={1.8} />
-                            </span>
-                            <span className={styles.tableName} dir="auto">
-                              {table.name}
-                            </span>
+                            <TableVisual
+                              capacity={table.capacity}
+                              isActive={table.isActive}
+                              size="sm"
+                              decorative
+                            />
+                            <div className={styles.nameCopy}>
+                              <span className={styles.tableName} dir="auto">
+                                {table.name}
+                              </span>
+                              <span className={styles.tableTierSub}>
+                                {t(TABLE_TIER_LABEL_KEY[getTableSeatingTier(table.capacity)])}
+                              </span>
+                            </div>
                           </div>
                           <Badge tone={table.isActive ? 'success' : 'neutral'} dot>
                             {table.isActive
