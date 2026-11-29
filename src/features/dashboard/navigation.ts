@@ -1,4 +1,11 @@
-import { LayoutDashboard, Settings, Tags, type LucideIcon } from 'lucide-react';
+import {
+  Armchair,
+  Bike,
+  LayoutDashboard,
+  Settings,
+  Tags,
+  type LucideIcon,
+} from 'lucide-react';
 import type { TranslationKey } from '../../i18n/en';
 
 export interface NavItem {
@@ -22,6 +29,13 @@ export const navigation: NavGroup[] = [
   {
     titleKey: 'nav.section.catalog',
     items: [{ to: '/categories', labelKey: 'nav.categories', icon: Tags }],
+  },
+  {
+    titleKey: 'nav.section.operations',
+    items: [
+      { to: '/tables', labelKey: 'nav.tables', icon: Armchair },
+      { to: '/delivery-drivers', labelKey: 'nav.deliveryDrivers', icon: Bike },
+    ],
   },
   {
     titleKey: 'nav.section.account',
