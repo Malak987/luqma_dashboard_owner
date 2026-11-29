@@ -87,6 +87,7 @@ export function StoreLocationPickerDialog({
   const locateRequestIdRef = useRef(0);
   const initialThemeRef = useRef(theme);
   initialThemeRef.current = theme;
+  const appliedThemeRef = useRef(theme);
   const savedCoordsRef = useRef(savedCoordinates);
   savedCoordsRef.current = savedCoordinates;
   const draftCoordsRef = useRef(draftCoordinates);
@@ -127,7 +128,9 @@ export function StoreLocationPickerDialog({
 
     let cancelled = false;
     let instance: MapLibreMap | null = null;
-    const initial = createInitialMapPickerState(savedCoordinates, draftCoordinates);
+    let resizeFrameId: number | null = null;
+    let resizeObserver: ResizeObserver | null = null;
+    const initial = createInitialMapPickerState(savedCoordsRef.current, draftCoordsRef.current);
     const initialZoom =
       initial.source === 'gps'
         ? MAP_ZOOM.gps
@@ -159,13 +162,44 @@ export function StoreLocationPickerDialog({
       );
     };
 
-    const handleLoad = () => {
-      if (!cancelled) {
-        setMapLoading(false);
+    const handleStyleLoad = () => {
+      if (!cancelled && instance) {
+        instance.resize();
       }
     };
 
-    const handleError = () => {
+    const handleLoad = () => {
+      if (!cancelled && instance) {
+        instance.resize();
+        setMapLoading(false);
+        setMapLoadError(false);
+      }
+    };
+
+    const handleSourceData = (event: { sourceId?: string; isSourceLoaded?: boolean }) => {
+      if (
+        !cancelled &&
+        event.sourceId === 'openmaptiles' &&
+        event.isSourceLoaded === true
+      ) {
+        setMapLoading(false);
+        setMapLoadError(false);
+      }
+    };
+
+    const handleError = (event: { error?: unknown; sourceId?: string }) => {
+      const errObj = event?.error as
+        | { message?: string; status?: number; url?: string }
+        | undefined;
+      if (import.meta.env.DEV) {
+        console.error('[Luqma MapLibre error]', {
+          message: errObj?.message ?? String(event?.error ?? 'Unknown map error'),
+          status: errObj?.status,
+          url: errObj?.url,
+          sourceId: event?.sourceId,
+          error: event?.error,
+        });
+      }
       if (!cancelled) {
         setMapLoading(false);
         setMapLoadError(true);
@@ -178,9 +212,11 @@ export function StoreLocationPickerDialog({
           return;
         }
 
+        const startTheme = initialThemeRef.current;
+        appliedThemeRef.current = startTheme;
         const map = new maplibregl.Map({
           container: containerRef.current,
-          style: getMapStyleForTheme(initialThemeRef.current),
+          style: getMapStyleForTheme(startTheme),
           center: [initial.longitude, initial.latitude],
           zoom: initialZoom,
           minZoom: MAP_ZOOM.min,
@@ -191,12 +227,35 @@ export function StoreLocationPickerDialog({
         instance = map;
         mapRef.current = map;
 
+        map.on('style.load', handleStyleLoad);
         map.on('load', handleLoad);
+        map.on('sourcedata', handleSourceData);
         map.on('error', handleError);
         map.on('movestart', handleMoveStart);
         map.on('moveend', handleMoveEnd);
+
+        // Ensure canvas matches final modal dimensions after layout paint.
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          resizeFrameId = window.requestAnimationFrame(() => {
+            if (!cancelled && instance) {
+              instance.resize();
+            }
+          });
+        }
+
+        if (typeof ResizeObserver !== 'undefined') {
+          resizeObserver = new ResizeObserver(() => {
+            if (!cancelled && instance) {
+              instance.resize();
+            }
+          });
+          resizeObserver.observe(containerRef.current);
+        }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        if (import.meta.env.DEV) {
+          console.error('[Luqma MapLibre init failed]', error);
+        }
         if (!cancelled) {
           setMapLoading(false);
           setMapLoadError(true);
@@ -206,8 +265,17 @@ export function StoreLocationPickerDialog({
     return () => {
       cancelled = true;
       locateRequestIdRef.current += 1;
+      if (resizeFrameId !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame(resizeFrameId);
+      }
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+        resizeObserver = null;
+      }
       if (instance) {
+        instance.off('style.load', handleStyleLoad);
         instance.off('load', handleLoad);
+        instance.off('sourcedata', handleSourceData);
         instance.off('error', handleError);
         instance.off('movestart', handleMoveStart);
         instance.off('moveend', handleMoveEnd);
@@ -217,18 +285,22 @@ export function StoreLocationPickerDialog({
       mapRef.current = null;
     };
     // Initial center/zoom are applied once on open; theme updates are handled separately.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   // Synchronize light/dark MapLibre style when dashboard theme changes while open.
   useEffect(() => {
-    if (!open || !mapRef.current) {
+    if (!open || !mapRef.current || appliedThemeRef.current === theme) {
       return;
     }
+    appliedThemeRef.current = theme;
+    setMapLoadError(false);
     try {
       mapRef.current.setStyle(getMapStyleForTheme(theme));
-    } catch {
-      // Ignore style swap errors if map is still tearing down.
+    } catch (error: unknown) {
+      if (import.meta.env.DEV) {
+        console.error('[Luqma MapLibre setStyle failed]', error);
+      }
+      setMapLoadError(true);
     }
   }, [open, theme]);
 
