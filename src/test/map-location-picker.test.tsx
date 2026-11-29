@@ -24,6 +24,10 @@ import {
   createInitialMapPickerState,
 } from '../lib/map/locationPickerState';
 import {
+  configureMapLibreWorker,
+  resolveMapLibreWorkerUrl,
+} from '../lib/map/loadMapLibre';
+import {
   coordinatesNearlyEqual,
   getMapStyleForTheme,
   isValidCoordinates,
@@ -88,6 +92,29 @@ describe('MapLibre configuration & OpenFreeMap styles', () => {
     expect(JSON.stringify(light)).not.toContain('mapbox');
     expect(JSON.stringify(dark)).not.toContain('googleapis');
     expect(OPENFREEMAP_ATTRIBUTION).toContain('OpenStreetMap');
+  });
+
+  it('configures MapLibre v6 Web Worker URL explicitly so Vite dev & prod builds load maplibre-gl-worker.mjs', async () => {
+    const workerUrlModule = await import('maplibre-gl/dist/maplibre-gl-worker.mjs?url');
+    const resolved = resolveMapLibreWorkerUrl(workerUrlModule.default);
+
+    expect(resolved).toBeTruthy();
+    expect(resolved).toContain('maplibre-gl-worker');
+    expect(resolved).toMatch(/\.mjs(\?.*)?$/);
+
+    let registeredUrl = '';
+    const applied = configureMapLibreWorker(
+      {
+        setWorkerUrl: (url: string) => {
+          registeredUrl = url;
+        },
+      },
+      workerUrlModule.default,
+    );
+
+    expect(applied).toBe(resolved);
+    expect(registeredUrl).toBe(resolved);
+    expect(configureMapLibreWorker({ setWorkerUrl: () => undefined }, '   ')).toBeNull();
   });
 
   it('validates coordinates strictly and rejects (0,0), NaN, and out-of-range values', () => {

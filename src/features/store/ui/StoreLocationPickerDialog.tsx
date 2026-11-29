@@ -34,8 +34,42 @@ import {
   OPENFREEMAP_ATTRIBUTION,
   type Coordinates,
 } from '../../../lib/map/maplibreConfig';
+import { loadMapLibre } from '../../../lib/map/loadMapLibre';
 import { useTheme } from '../../../theme/context';
 import styles from './StoreLocationPickerDialog.module.css';
+
+interface MapRuntimeErrorRecord {
+  message: string;
+  status?: number;
+  url?: string;
+  sourceId?: string;
+}
+
+interface MapRuntimeDiagnostics {
+  workerUrl: string;
+  theme: 'light' | 'dark';
+  isStyleLoaded: boolean;
+  loaded: boolean;
+  areTilesLoaded: boolean;
+  hasOpenMapTilesSource: boolean;
+  layerCount: number;
+  events: {
+    styleLoad: number;
+    load: number;
+    sourceData: number;
+    openMapTilesSourceLoaded: number;
+    tileLoaded: number;
+    error: number;
+    webglContextLost: number;
+  };
+  lastError: MapRuntimeErrorRecord | null;
+}
+
+declare global {
+  interface Window {
+    __LUQMA_MAP_DIAGNOSTICS__?: MapRuntimeDiagnostics;
+  }
+}
 
 interface StoreLocationPickerDialogProps {
   open: boolean;
@@ -138,6 +172,44 @@ export function StoreLocationPickerDialog({
           ? MAP_ZOOM.saved
           : MAP_ZOOM.fallback;
 
+    const eventCounts = {
+      styleLoad: 0,
+      load: 0,
+      sourceData: 0,
+      openMapTilesSourceLoaded: 0,
+      tileLoaded: 0,
+      error: 0,
+      webglContextLost: 0,
+    };
+    let configuredWorkerUrl = '';
+    let lastError: MapRuntimeErrorRecord | null = null;
+
+    const publishDevDiagnostics = (trigger: string) => {
+      if (!import.meta.env.DEV || !instance) {
+        return;
+      }
+      const style = instance.getStyle();
+      const snapshot: MapRuntimeDiagnostics = {
+        workerUrl: configuredWorkerUrl,
+        theme: appliedThemeRef.current,
+        isStyleLoaded: Boolean(instance.isStyleLoaded()),
+        loaded: Boolean(instance.loaded()),
+        areTilesLoaded: Boolean(instance.areTilesLoaded()),
+        hasOpenMapTilesSource: Boolean(instance.getSource('openmaptiles')),
+        layerCount: Array.isArray(style?.layers) ? style.layers.length : 0,
+        events: { ...eventCounts },
+        lastError,
+      };
+      if (typeof window !== 'undefined') {
+        window.__LUQMA_MAP_DIAGNOSTICS__ = snapshot;
+      }
+      if (trigger === 'error' || trigger === 'webglcontextlost') {
+        console.error(`[Luqma MapLibre ${trigger}]`, snapshot);
+      } else if (trigger === 'style.load' || trigger === 'load') {
+        console.info(`[Luqma MapLibre ${trigger}]`, snapshot);
+      }
+    };
+
     const handleMoveStart = (event?: { originalEvent?: unknown }) => {
       if (event?.originalEvent) {
         programmaticMoveRef.current = false;
@@ -163,54 +235,80 @@ export function StoreLocationPickerDialog({
     };
 
     const handleStyleLoad = () => {
+      eventCounts.styleLoad += 1;
       if (!cancelled && instance) {
         instance.resize();
+        publishDevDiagnostics('style.load');
       }
     };
 
     const handleLoad = () => {
+      eventCounts.load += 1;
       if (!cancelled && instance) {
         instance.resize();
         setMapLoading(false);
         setMapLoadError(false);
+        publishDevDiagnostics('load');
       }
     };
 
-    const handleSourceData = (event: { sourceId?: string; isSourceLoaded?: boolean }) => {
+    const handleSourceData = (event: {
+      sourceId?: string;
+      isSourceLoaded?: boolean;
+      tile?: unknown;
+    }) => {
+      eventCounts.sourceData += 1;
+      if (event.sourceId === 'openmaptiles' && event.tile) {
+        eventCounts.tileLoaded += 1;
+      }
       if (
         !cancelled &&
         event.sourceId === 'openmaptiles' &&
         event.isSourceLoaded === true
       ) {
+        eventCounts.openMapTilesSourceLoaded += 1;
         setMapLoading(false);
         setMapLoadError(false);
       }
+      publishDevDiagnostics('sourcedata');
     };
 
-    const handleError = (event: { error?: unknown; sourceId?: string }) => {
-      const errObj = event?.error as
-        | { message?: string; status?: number; url?: string }
-        | undefined;
-      if (import.meta.env.DEV) {
-        console.error('[Luqma MapLibre error]', {
-          message: errObj?.message ?? String(event?.error ?? 'Unknown map error'),
-          status: errObj?.status,
-          url: errObj?.url,
-          sourceId: event?.sourceId,
-          error: event?.error,
-        });
-      }
+    const handleWebglContextLost = () => {
+      eventCounts.webglContextLost += 1;
+      lastError = { message: 'WebGL context lost' };
+      publishDevDiagnostics('webglcontextlost');
       if (!cancelled) {
         setMapLoading(false);
         setMapLoadError(true);
       }
     };
 
-    void Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl.css')])
-      .then(([maplibregl]) => {
+    const handleError = (event: { error?: unknown; sourceId?: string }) => {
+      eventCounts.error += 1;
+      const errObj = event?.error as
+        | { message?: string; status?: number; url?: string }
+        | undefined;
+      lastError = {
+        message: errObj?.message ?? String(event?.error ?? 'Unknown map error'),
+        status: errObj?.status,
+        url: errObj?.url,
+        sourceId: event?.sourceId,
+      };
+      publishDevDiagnostics('error');
+      if (!cancelled) {
+        setMapLoading(false);
+        setMapLoadError(true);
+      }
+    };
+
+    void loadMapLibre()
+      .then((maplibregl) => {
         if (cancelled || !containerRef.current) {
           return;
         }
+
+        configuredWorkerUrl =
+          typeof maplibregl.getWorkerUrl === 'function' ? maplibregl.getWorkerUrl() : '';
 
         const startTheme = initialThemeRef.current;
         appliedThemeRef.current = startTheme;
@@ -230,6 +328,7 @@ export function StoreLocationPickerDialog({
         map.on('style.load', handleStyleLoad);
         map.on('load', handleLoad);
         map.on('sourcedata', handleSourceData);
+        map.on('webglcontextlost', handleWebglContextLost);
         map.on('error', handleError);
         map.on('movestart', handleMoveStart);
         map.on('moveend', handleMoveEnd);
@@ -276,6 +375,7 @@ export function StoreLocationPickerDialog({
         instance.off('style.load', handleStyleLoad);
         instance.off('load', handleLoad);
         instance.off('sourcedata', handleSourceData);
+        instance.off('webglcontextlost', handleWebglContextLost);
         instance.off('error', handleError);
         instance.off('movestart', handleMoveStart);
         instance.off('moveend', handleMoveEnd);
