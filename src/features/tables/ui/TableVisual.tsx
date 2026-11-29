@@ -278,8 +278,8 @@ export function TableVisual({
               <ChairVertical cx={110} side="bottom" />
             ) : (
               <>
-                <ChairVertical cx={83} side="bottom" />
-                <ChairVertical cx={137} side="bottom" />
+                <ChairVertical cx={85} side="bottom" />
+                <ChairVertical cx={135} side="bottom" />
               </>
             )}
             <g className={styles.tableGroup}>

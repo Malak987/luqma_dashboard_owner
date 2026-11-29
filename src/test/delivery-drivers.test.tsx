@@ -8,9 +8,16 @@ import {
   setDeliveryDriverActive,
   updateDeliveryDriver,
 } from '../features/deliveryDrivers/api/deliveryDriver.api';
-import DeliveryDriversPage from '../features/deliveryDrivers/DeliveryDriversPage';
+import DeliveryDriversPage, {
+  DeliveryDriverCard,
+} from '../features/deliveryDrivers/DeliveryDriversPage';
 import { validateDeliveryDriverForm } from '../features/deliveryDrivers/domain/deliveryDriverForm';
+import {
+  groupDeliveryDriversByStatus,
+  sortDeliveryDrivers,
+} from '../features/deliveryDrivers/domain/deliveryDriverOrder';
 import { DeliveryDriverFormDialog } from '../features/deliveryDrivers/ui/DeliveryDriverFormDialog';
+import { DeliveryDriverVisual } from '../features/deliveryDrivers/ui/DeliveryDriverVisual';
 import { createVerifiedOwnerStoreScope } from '../features/store/domain/ownership';
 import type { OwnerStore } from '../features/store/domain/store';
 import { StoreContext, type StoreContextValue } from '../features/store/session/context';
@@ -321,5 +328,116 @@ describe('DeliveryDrivers UI rendering in EN and AR', () => {
     expect(dialogAr).toContain('اسم السائق');
     expect(dialogAr).toContain('رقم الهاتف');
     expect(dialogAr).toContain('رقم الدراجة النارية');
+    expect(dialogAr).toContain('معاينة بطاقة السائق');
+    expect(dialogAr).toContain('data-driver-active="true"');
+  });
+
+  it('orders and groups delivery drivers deterministically and renders visual scooter cards and live edit preview', () => {
+    const unsorted = [
+      {
+        id: 'd1',
+        storeId,
+        name: 'Driver 10',
+        phoneNumber: '01010000010',
+        motorcycleNumber: 'XYZ-10',
+        isActive: false,
+      },
+      {
+        id: 'd2',
+        storeId,
+        name: 'Driver 2',
+        phoneNumber: '01010000002',
+        motorcycleNumber: 'ABC-02',
+        isActive: true,
+      },
+      {
+        id: 'd3',
+        storeId,
+        name: 'Driver 1',
+        phoneNumber: '01010000001',
+        motorcycleNumber: 'ABC-01',
+        isActive: true,
+      },
+      {
+        id: 'd4',
+        storeId,
+        name: 'Driver 3',
+        phoneNumber: '01010000003',
+        motorcycleNumber: 'XYZ-03',
+        isActive: false,
+      },
+    ];
+
+    expect(sortDeliveryDrivers(unsorted).map((item) => item.name)).toEqual([
+      'Driver 1',
+      'Driver 2',
+      'Driver 3',
+      'Driver 10',
+    ]);
+
+    const grouped = groupDeliveryDriversByStatus(unsorted);
+    expect(grouped.map((group) => group.key)).toEqual(['active', 'inactive']);
+    expect(grouped[0].drivers.map((item) => item.name)).toEqual(['Driver 1', 'Driver 2']);
+    expect(grouped[1].drivers.map((item) => item.name)).toEqual(['Driver 3', 'Driver 10']);
+
+    const visualActiveEn = renderWithProviders(
+      createElement(DeliveryDriverVisual, { isActive: true }),
+      'en',
+    );
+    expect(visualActiveEn).toContain('data-driver-active="true"');
+    expect(visualActiveEn).toContain('Active delivery motorcycle ready for dispatch');
+
+    const visualInactiveAr = renderWithProviders(
+      createElement(DeliveryDriverVisual, { isActive: false }),
+      'ar',
+    );
+    expect(visualInactiveAr).toContain('data-driver-active="false"');
+    expect(visualInactiveAr).toContain('دراجة توصيل متوقفة وغير نشطة');
+
+    const cardAr = renderWithProviders(
+      createElement(DeliveryDriverCard, {
+        driver: {
+          id: driverId,
+          storeId,
+          name: 'أحمد محمود',
+          phoneNumber: '01012345678',
+          motorcycleNumber: 'ص أ ج 1234',
+          isActive: true,
+        },
+        busy: false,
+        onToggleActive: () => undefined,
+        onEdit: () => undefined,
+      }),
+      'ar',
+    );
+    expect(cardAr).toContain('أحمد محمود');
+    expect(cardAr).toContain('01012345678');
+    expect(cardAr).toContain('ص أ ج 1234');
+    expect(cardAr).toContain('نشط');
+    expect(cardAr).toContain('data-driver-card-active="true"');
+    expect(cardAr).not.toContain('حذف');
+
+    const editDialogEn = renderWithProviders(
+      createElement(DeliveryDriverFormDialog, {
+        open: true,
+        mode: 'edit',
+        driver: {
+          id: driverId,
+          storeId,
+          name: 'Karim Hassan',
+          phoneNumber: '01099887766',
+          motorcycleNumber: 'LQM-404',
+          isActive: false,
+        },
+        onClose: () => undefined,
+        onSubmit: async () => undefined,
+      }),
+      'en',
+    );
+    expect(editDialogEn).toContain('Live driver preview');
+    expect(editDialogEn).toContain('Karim Hassan');
+    expect(editDialogEn).toContain('01099887766');
+    expect(editDialogEn).toContain('LQM-404');
+    expect(editDialogEn).toContain('data-driver-active="false"');
   });
 });

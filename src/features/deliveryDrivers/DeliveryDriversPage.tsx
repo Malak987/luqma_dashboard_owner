@@ -4,10 +4,12 @@ import {
   Bike,
   CheckCircle2,
   Hash,
+  LayoutGrid,
   Pencil,
   Phone,
   Plus,
   RefreshCw,
+  Table2,
   Users,
 } from 'lucide-react';
 import { useToast } from '../../components/feedback/ToastContext';
@@ -20,6 +22,7 @@ import { Badge, SegmentedControl, Switch } from '../../components/ui/Primitives'
 import { SearchBox } from '../../components/ui/SearchBox';
 import { useI18n } from '../../i18n/context';
 import { ApiError } from '../../lib/api/errors';
+import { cx } from '../../lib/cx';
 import { formatNumber } from '../../lib/format';
 import { ScopedRequestRunner } from '../../lib/scopedRequest';
 import { getStoreName } from '../store/domain/store';
@@ -31,17 +34,101 @@ import {
   updateDeliveryDriver,
 } from './api/deliveryDriver.api';
 import type { DeliveryDriverData, DeliveryDriverInput } from './api/deliveryDriver.types';
+import {
+  groupDeliveryDriversByStatus,
+  sortDeliveryDrivers,
+} from './domain/deliveryDriverOrder';
 import { DeliveryDriverFormDialog } from './ui/DeliveryDriverFormDialog';
+import { DeliveryDriverVisual } from './ui/DeliveryDriverVisual';
 import styles from './DeliveryDriversPage.module.css';
 
 type StatusFilter = 'all' | 'active' | 'inactive';
 type LoadStatus = 'idle' | 'loading' | 'success' | 'error';
+export type DeliveryDriversViewMode = 'cards' | 'table';
+
+interface DeliveryDriverCardProps {
+  driver: DeliveryDriverData;
+  busy: boolean;
+  onToggleActive: (driver: DeliveryDriverData, nextActive: boolean) => void;
+  onEdit: (driver: DeliveryDriverData) => void;
+}
+
+export function DeliveryDriverCard({
+  driver,
+  busy,
+  onToggleActive,
+  onEdit,
+}: DeliveryDriverCardProps) {
+  const { t } = useI18n();
+  const plate = driver.motorcycleNumber.trim();
+  const phone = driver.phoneNumber.trim();
+
+  return (
+    <article
+      className={cx(styles.driverCard, !driver.isActive && styles.driverCardInactive)}
+      data-driver-card-active={driver.isActive ? 'true' : 'false'}
+    >
+      <div className={styles.cardStage}>
+        <div className={styles.cardStageTop}>
+          <span
+            className={cx(styles.platePill, !plate && styles.platePillEmpty)}
+            title={t('deliveryDrivers.colMotorcycle')}
+            dir="auto"
+          >
+            <span className={styles.plateStripe} aria-hidden="true" />
+            <span className={styles.plateValue}>
+              {plate || t('deliveryDrivers.notProvided')}
+            </span>
+          </span>
+
+          <Badge tone={driver.isActive ? 'success' : 'neutral'} dot>
+            {driver.isActive
+              ? t('deliveryDrivers.statusActive')
+              : t('deliveryDrivers.statusInactive')}
+          </Badge>
+        </div>
+
+        <DeliveryDriverVisual isActive={driver.isActive} size="md" />
+      </div>
+
+      <div className={styles.cardBody}>
+        <div className={styles.cardInfo}>
+          <h3 className={styles.cardTitle} dir="auto">
+            {driver.name}
+          </h3>
+          <span className={styles.phoneRow} dir="ltr">
+            <Phone size={12.5} strokeWidth={1.85} aria-hidden="true" />
+            {phone || t('deliveryDrivers.notProvided')}
+          </span>
+        </div>
+
+        <div className={styles.actionsCell}>
+          <Switch
+            checked={driver.isActive}
+            disabled={busy}
+            label={t('deliveryDrivers.toggleActiveAria', { name: driver.name })}
+            onChange={(next) => onToggleActive(driver, next)}
+          />
+          <IconButton
+            label={t('deliveryDrivers.editAria', { name: driver.name })}
+            size="sm"
+            disabled={busy}
+            onClick={() => onEdit(driver)}
+          >
+            <Pencil size={14} strokeWidth={1.8} aria-hidden="true" />
+          </IconButton>
+        </div>
+      </div>
+    </article>
+  );
+}
 
 /**
  * Owner-facing Delivery Drivers management page scoped strictly to the
- * authenticated Owner's trusted Store scope (`useStore().scope`).
- * Supports list, create, edit, and activate/deactivate, always refreshing via
- * GetAll after mutations. Delete is not exposed.
+ * authenticated Owner's trusted Store scope (`useStore().scope`). Defaults to
+ * visual scooter cards grouped by active/inactive status with a quick switcher
+ * to table view. Supports list, create, edit, and activate/deactivate, always
+ * refreshing via GetAll after mutations. Delete is not exposed.
  */
 export default function DeliveryDriversPage() {
   const { t, locale } = useI18n();
@@ -53,6 +140,7 @@ export default function DeliveryDriversPage() {
   const [error, setError] = useState<unknown>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<StatusFilter>('all');
+  const [viewMode, setViewMode] = useState<DeliveryDriversViewMode>('cards');
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogMode, setDialogMode] = useState<'create' | 'edit'>('create');
@@ -143,7 +231,7 @@ export default function DeliveryDriversPage() {
 
   const filteredDrivers = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return drivers.filter((item) => {
+    const matched = drivers.filter((item) => {
       if (filter === 'active' && !item.isActive) {
         return false;
       }
@@ -159,7 +247,13 @@ export default function DeliveryDriversPage() {
         item.motorcycleNumber.toLowerCase().includes(query)
       );
     });
+    return sortDeliveryDrivers(matched);
   }, [drivers, filter, search]);
+
+  const groupedDrivers = useMemo(
+    () => groupDeliveryDriversByStatus(filteredDrivers),
+    [filteredDrivers],
+  );
 
   const openCreate = () => {
     setDialogMode('create');
@@ -247,9 +341,7 @@ export default function DeliveryDriversPage() {
       header: t('deliveryDrivers.colName'),
       render: (driver) => (
         <div className={styles.nameCell}>
-          <span className={styles.driverIcon} aria-hidden="true">
-            <Bike size={15} strokeWidth={1.8} />
-          </span>
+          <DeliveryDriverVisual isActive={driver.isActive} size="sm" decorative />
           <span className={styles.driverName} dir="auto">
             {driver.name}
           </span>
@@ -339,12 +431,15 @@ export default function DeliveryDriversPage() {
 
       {status === 'loading' || status === 'idle' ? (
         <div
-          className={styles.loadingList}
+          className={viewMode === 'cards' ? styles.loadingGrid : styles.loadingList}
           aria-busy="true"
           aria-label={t('deliveryDrivers.loading')}
         >
           {[0, 1, 2, 3].map((slot) => (
-            <div className={styles.skeletonRow} key={slot} />
+            <div
+              className={viewMode === 'cards' ? styles.skeletonCard : styles.skeletonRow}
+              key={slot}
+            />
           ))}
         </div>
       ) : status === 'error' ? (
@@ -429,25 +524,62 @@ export default function DeliveryDriversPage() {
                   ariaLabel={t('deliveryDrivers.searchPlaceholder')}
                 />
 
-                <SegmentedControl
-                  size="sm"
-                  ariaLabel={t('a11y.status')}
-                  value={filter}
-                  onChange={setFilter}
-                  options={[
-                    { value: 'all', label: t('deliveryDrivers.filterAll'), count: drivers.length },
-                    {
-                      value: 'active',
-                      label: t('deliveryDrivers.filterActive'),
-                      count: activeCount,
-                    },
-                    {
-                      value: 'inactive',
-                      label: t('deliveryDrivers.filterInactive'),
-                      count: inactiveCount,
-                    },
-                  ]}
-                />
+                <div className={styles.toolbarControls}>
+                  <SegmentedControl
+                    size="sm"
+                    ariaLabel={t('a11y.status')}
+                    value={filter}
+                    onChange={setFilter}
+                    options={[
+                      {
+                        value: 'all',
+                        label: t('deliveryDrivers.filterAll'),
+                        count: drivers.length,
+                      },
+                      {
+                        value: 'active',
+                        label: t('deliveryDrivers.filterActive'),
+                        count: activeCount,
+                      },
+                      {
+                        value: 'inactive',
+                        label: t('deliveryDrivers.filterInactive'),
+                        count: inactiveCount,
+                      },
+                    ]}
+                  />
+
+                  <div
+                    className={styles.viewToggle}
+                    role="group"
+                    aria-label={t('deliveryDrivers.viewModeAria')}
+                  >
+                    <button
+                      type="button"
+                      className={cx(
+                        styles.viewToggleBtn,
+                        viewMode === 'cards' && styles.viewToggleBtnActive,
+                      )}
+                      aria-pressed={viewMode === 'cards'}
+                      onClick={() => setViewMode('cards')}
+                    >
+                      <LayoutGrid size={14} strokeWidth={1.9} aria-hidden="true" />
+                      <span>{t('deliveryDrivers.viewCards')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={cx(
+                        styles.viewToggleBtn,
+                        viewMode === 'table' && styles.viewToggleBtnActive,
+                      )}
+                      aria-pressed={viewMode === 'table'}
+                      onClick={() => setViewMode('table')}
+                    >
+                      <Table2 size={14} strokeWidth={1.9} aria-hidden="true" />
+                      <span>{t('deliveryDrivers.viewTable')}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
 
               {filteredDrivers.length === 0 ? (
@@ -458,6 +590,49 @@ export default function DeliveryDriversPage() {
                     body={t('deliveryDrivers.noMatchesBody')}
                   />
                 </Panel>
+              ) : viewMode === 'cards' ? (
+                <div className={styles.groupSections}>
+                  {groupedDrivers.map((group) => (
+                    <section
+                      key={group.key}
+                      className={styles.groupSection}
+                      data-driver-group={group.key}
+                    >
+                      <header className={styles.groupHeader}>
+                        <div className={styles.groupHeading}>
+                          <DeliveryDriverVisual
+                            isActive={group.key === 'active'}
+                            size="sm"
+                            decorative
+                          />
+                          <h2 className={styles.groupTitle}>
+                            {group.key === 'active'
+                              ? t('deliveryDrivers.groupActive')
+                              : t('deliveryDrivers.groupInactive')}
+                          </h2>
+                        </div>
+                        <span className={styles.groupDivider} aria-hidden="true" />
+                        <span className={styles.groupCount}>
+                          {t('deliveryDrivers.groupCount', {
+                            count: formatNumber(group.drivers.length, locale),
+                          })}
+                        </span>
+                      </header>
+
+                      <div className={styles.cardsGrid}>
+                        {group.drivers.map((driver) => (
+                          <DeliveryDriverCard
+                            key={driver.id}
+                            driver={driver}
+                            busy={togglingId !== null}
+                            onToggleActive={(item, next) => void handleToggleActive(item, next)}
+                            onEdit={openEdit}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
               ) : (
                 <Panel className={styles.tablePanel}>
                   <DataTable
@@ -469,9 +644,11 @@ export default function DeliveryDriversPage() {
                       <div className={styles.mobileCard}>
                         <div className={styles.mobileCardTop}>
                           <div className={styles.nameCell}>
-                            <span className={styles.driverIcon} aria-hidden="true">
-                              <Bike size={15} strokeWidth={1.8} />
-                            </span>
+                            <DeliveryDriverVisual
+                              isActive={driver.isActive}
+                              size="sm"
+                              decorative
+                            />
                             <span className={styles.driverName} dir="auto">
                               {driver.name}
                             </span>

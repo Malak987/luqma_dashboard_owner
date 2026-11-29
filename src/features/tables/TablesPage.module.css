@@ -67,6 +67,63 @@ html[data-theme='dark'] .viewToggleBtnActive {
   color: var(--accent);
 }
 
+.tierSections {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.tierSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tierSectionHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tierSectionHeading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.tierSectionTitle {
+  color: var(--heading);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.tierSectionRange {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tierSectionDivider {
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--divider);
+}
+
+.tierSectionCount {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .cardsGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(252px, 1fr));
