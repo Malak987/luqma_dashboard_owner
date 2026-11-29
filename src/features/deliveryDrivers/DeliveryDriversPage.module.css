@@ -115,7 +115,7 @@ html[data-theme='dark'] .viewToggleBtnActive {
 
 .cardsGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(264px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
   gap: 14px;
 }
 
@@ -193,58 +193,27 @@ html[data-theme='dark'] .driverCardInactive .cardStage {
   gap: 8px;
 }
 
-.platePill {
-  display: inline-flex;
-  align-items: center;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--primary) 34%, var(--border));
-  border-radius: 6px;
-  background: rgb(255 255 255 / 0.88);
-  box-shadow: var(--shadow-xs);
-  max-width: 155px;
-}
-
-.driverCardInactive .platePill {
-  border-color: color-mix(in srgb, var(--inactive) 42%, var(--border));
-  background: rgb(255 255 255 / 0.6);
-}
-
-html[data-theme='dark'] .platePill {
-  border-color: rgb(200 159 106 / 0.3);
-  background: rgb(34 30 28 / 0.88);
-}
-
-html[data-theme='dark'] .driverCardInactive .platePill {
-  border-color: rgb(255 255 255 / 0.1);
-  background: rgb(27 26 26 / 0.72);
-}
-
-.plateStripe {
-  align-self: stretch;
-  width: 6px;
-  flex: 0 0 auto;
-  background: linear-gradient(180deg, var(--primary) 0%, var(--accent) 100%);
-}
-
-.driverCardInactive .plateStripe {
-  background: var(--inactive);
-}
-
-.plateValue {
-  padding: 2px 8px;
-  color: var(--heading);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.driverCardInactive .plateValue,
-.platePillEmpty .plateValue {
+.stageLabel {
   color: var(--muted);
+  font-size: 10.5px;
   font-weight: 700;
+}
+
+.driverCardInactive .stageLabel {
+  color: var(--inactive);
+}
+
+.cardStageVisuals {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 4px 2px;
+}
+
+.scooterWrap {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .cardBody {
@@ -367,7 +336,7 @@ html[data-theme='dark'] .driverCardInactive .platePill {
 
 .loadingGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(264px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
   gap: 14px;
 }
 

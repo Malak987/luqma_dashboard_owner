@@ -16,8 +16,15 @@ import {
   groupDeliveryDriversByStatus,
   sortDeliveryDrivers,
 } from '../features/deliveryDrivers/domain/deliveryDriverOrder';
+import {
+  formatMotorcyclePlateValue,
+  getPlateDisplayTokens,
+  parseMotorcyclePlate,
+  validateMotorcyclePlateParts,
+} from '../features/deliveryDrivers/domain/motorcyclePlate';
 import { DeliveryDriverFormDialog } from '../features/deliveryDrivers/ui/DeliveryDriverFormDialog';
 import { DeliveryDriverVisual } from '../features/deliveryDrivers/ui/DeliveryDriverVisual';
+import { EgyptianMotoPlate } from '../features/deliveryDrivers/ui/EgyptianMotoPlate';
 import { createVerifiedOwnerStoreScope } from '../features/store/domain/ownership';
 import type { OwnerStore } from '../features/store/domain/store';
 import { StoreContext, type StoreContextValue } from '../features/store/session/context';
@@ -327,9 +334,72 @@ describe('DeliveryDrivers UI rendering in EN and AR', () => {
     expect(dialogAr).toContain('إضافة سائق توصيل جديد');
     expect(dialogAr).toContain('اسم السائق');
     expect(dialogAr).toContain('رقم الهاتف');
-    expect(dialogAr).toContain('رقم الدراجة النارية');
+    expect(dialogAr).toContain('حروف اللوحة');
+    expect(dialogAr).toContain('أرقام اللوحة');
     expect(dialogAr).toContain('معاينة بطاقة السائق');
+    expect(dialogAr).toContain('EGYPT');
+    expect(dialogAr).toContain('مصر');
+    expect(dialogAr).toContain('data-egypt-plate="true"');
     expect(dialogAr).toContain('data-driver-active="true"');
+  });
+
+  it('parses, formats, validates, and renders authentic two-field Egyptian motorcycle plates', () => {
+    expect(parseMotorcyclePlate('صسف 3543')).toEqual({
+      letters: 'ص س ف',
+      numbers: '3543',
+    });
+    expect(parseMotorcyclePlate('ص س ف ٣٥٤٣')).toEqual({
+      letters: 'ص س ف',
+      numbers: '٣٥٤٣',
+    });
+    expect(parseMotorcyclePlate('LQM-404')).toEqual({
+      letters: 'LQM',
+      numbers: '404',
+    });
+    expect(formatMotorcyclePlateValue({ letters: 'صسف', numbers: '3543' })).toBe(
+      'ص س ف 3543',
+    );
+    expect(formatMotorcyclePlateValue({ letters: 'abc', numbers: '1234' })).toBe(
+      'ABC 1234',
+    );
+
+    expect(
+      getPlateDisplayTokens({ letters: 'ص س ف', numbers: '3543' }, 'ar'),
+    ).toEqual({
+      letterChars: ['ص', 'س', 'ف'],
+      numberChars: ['٣', '٥', '٤', '٣'],
+      isArabicLetters: true,
+    });
+    expect(
+      getPlateDisplayTokens({ letters: 'LQM', numbers: '404' }, 'en'),
+    ).toEqual({
+      letterChars: ['L', 'Q', 'M'],
+      numberChars: ['4', '0', '4'],
+      isArabicLetters: false,
+    });
+
+    expect(validateMotorcyclePlateParts({ letters: '', numbers: '' })).toEqual({
+      plateLetters: 'plateLettersRequired',
+      plateNumbers: 'plateNumbersRequired',
+    });
+    expect(validateMotorcyclePlateParts({ letters: '123', numbers: 'abc' })).toEqual({
+      plateLetters: 'plateLettersInvalid',
+      plateNumbers: 'plateNumbersInvalid',
+    });
+    expect(validateMotorcyclePlateParts({ letters: 'ص س ف', numbers: '3543' })).toEqual({});
+
+    const plateAr = renderWithProviders(
+      createElement(EgyptianMotoPlate, { letters: 'ص س ف', numbers: '3543', isActive: true }),
+      'ar',
+    );
+    expect(plateAr).toContain('EGYPT');
+    expect(plateAr).toContain('مصر');
+    expect(plateAr).toContain('>ص<');
+    expect(plateAr).toContain('>س<');
+    expect(plateAr).toContain('>ف<');
+    expect(plateAr).toContain('>٣<');
+    expect(plateAr).toContain('>٥<');
+    expect(plateAr).toContain('>٤<');
   });
 
   it('orders and groups delivery drivers deterministically and renders visual scooter cards and live edit preview', () => {
@@ -401,7 +471,7 @@ describe('DeliveryDrivers UI rendering in EN and AR', () => {
           storeId,
           name: 'أحمد محمود',
           phoneNumber: '01012345678',
-          motorcycleNumber: 'ص أ ج 1234',
+          motorcycleNumber: 'ص س ف 3543',
           isActive: true,
         },
         busy: false,
@@ -412,7 +482,11 @@ describe('DeliveryDrivers UI rendering in EN and AR', () => {
     );
     expect(cardAr).toContain('أحمد محمود');
     expect(cardAr).toContain('01012345678');
-    expect(cardAr).toContain('ص أ ج 1234');
+    expect(cardAr).toContain('data-egypt-plate="true"');
+    expect(cardAr).toContain('EGYPT');
+    expect(cardAr).toContain('مصر');
+    expect(cardAr).toContain('>ص<');
+    expect(cardAr).toContain('>٣<');
     expect(cardAr).toContain('نشط');
     expect(cardAr).toContain('data-driver-card-active="true"');
     expect(cardAr).not.toContain('حذف');
@@ -437,7 +511,12 @@ describe('DeliveryDrivers UI rendering in EN and AR', () => {
     expect(editDialogEn).toContain('Live driver preview');
     expect(editDialogEn).toContain('Karim Hassan');
     expect(editDialogEn).toContain('01099887766');
-    expect(editDialogEn).toContain('LQM-404');
+    expect(editDialogEn).toContain('Plate letters');
+    expect(editDialogEn).toContain('Plate numbers');
+    expect(editDialogEn).toContain('value="LQM"');
+    expect(editDialogEn).toContain('value="404"');
+    expect(editDialogEn).toContain('data-egypt-plate="true"');
+    expect(editDialogEn).toContain('data-plate-active="false"');
     expect(editDialogEn).toContain('data-driver-active="false"');
   });
 });

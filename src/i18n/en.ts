@@ -928,6 +928,14 @@ export const en = {
   'deliveryDrivers.viewTable': 'Table',
   'deliveryDrivers.plateLabel': 'Plate',
   'deliveryDrivers.platePlaceholder': 'No plate yet',
+  'deliveryDrivers.plateSectionLabel': 'Motorcycle plate',
+  'deliveryDrivers.fieldPlateLetters': 'Plate letters',
+  'deliveryDrivers.fieldPlateLettersPlaceholder': 'e.g. ص س ف or ABC',
+  'deliveryDrivers.fieldPlateNumbers': 'Plate numbers',
+  'deliveryDrivers.fieldPlateNumbersPlaceholder': 'e.g. 3543',
+  'deliveryDrivers.plateHint':
+    'Letters and numbers combine automatically into the Egyptian motorcycle plate.',
+  'deliveryDrivers.plateAria': 'Egyptian motorcycle license plate {plate}',
   'deliveryDrivers.visualAriaActive': 'Active delivery motorcycle ready for dispatch',
   'deliveryDrivers.visualAriaInactive': 'Inactive delivery motorcycle currently parked',
   'deliveryDrivers.previewTitle': 'Live driver preview',
@@ -963,6 +971,10 @@ export const en = {
   'deliveryDrivers.errPhoneInvalid': 'Enter a valid phone number (6–30 digits or phone symbols).',
   'deliveryDrivers.errMotorcycleRequired': 'Enter the motorcycle number.',
   'deliveryDrivers.errMotorcycleMaxLength': 'Motorcycle number must be 50 characters or fewer.',
+  'deliveryDrivers.errPlateLettersRequired': 'Enter the plate letters.',
+  'deliveryDrivers.errPlateLettersInvalid': 'Use letters only (no numbers).',
+  'deliveryDrivers.errPlateNumbersRequired': 'Enter the plate numbers.',
+  'deliveryDrivers.errPlateNumbersInvalid': 'Use numbers only (no letters).',
 } as const;
 
 export type TranslationKey = keyof typeof en;

@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   Bike,
   CheckCircle2,
-  Hash,
   LayoutGrid,
   Pencil,
   Phone,
@@ -38,8 +37,10 @@ import {
   groupDeliveryDriversByStatus,
   sortDeliveryDrivers,
 } from './domain/deliveryDriverOrder';
+import { parseMotorcyclePlate } from './domain/motorcyclePlate';
 import { DeliveryDriverFormDialog } from './ui/DeliveryDriverFormDialog';
 import { DeliveryDriverVisual } from './ui/DeliveryDriverVisual';
+import { EgyptianMotoPlate } from './ui/EgyptianMotoPlate';
 import styles from './DeliveryDriversPage.module.css';
 
 type StatusFilter = 'all' | 'active' | 'inactive';
@@ -60,7 +61,7 @@ export function DeliveryDriverCard({
   onEdit,
 }: DeliveryDriverCardProps) {
   const { t } = useI18n();
-  const plate = driver.motorcycleNumber.trim();
+  const plateParts = parseMotorcyclePlate(driver.motorcycleNumber);
   const phone = driver.phoneNumber.trim();
 
   return (
@@ -70,17 +71,7 @@ export function DeliveryDriverCard({
     >
       <div className={styles.cardStage}>
         <div className={styles.cardStageTop}>
-          <span
-            className={cx(styles.platePill, !plate && styles.platePillEmpty)}
-            title={t('deliveryDrivers.colMotorcycle')}
-            dir="auto"
-          >
-            <span className={styles.plateStripe} aria-hidden="true" />
-            <span className={styles.plateValue}>
-              {plate || t('deliveryDrivers.notProvided')}
-            </span>
-          </span>
-
+          <span className={styles.stageLabel}>{t('deliveryDrivers.plateSectionLabel')}</span>
           <Badge tone={driver.isActive ? 'success' : 'neutral'} dot>
             {driver.isActive
               ? t('deliveryDrivers.statusActive')
@@ -88,7 +79,17 @@ export function DeliveryDriverCard({
           </Badge>
         </div>
 
-        <DeliveryDriverVisual isActive={driver.isActive} size="md" />
+        <div className={styles.cardStageVisuals}>
+          <div className={styles.scooterWrap}>
+            <DeliveryDriverVisual isActive={driver.isActive} size="md" />
+          </div>
+          <EgyptianMotoPlate
+            letters={plateParts.letters}
+            numbers={plateParts.numbers}
+            isActive={driver.isActive}
+            size="md"
+          />
+        </div>
       </div>
 
       <div className={styles.cardBody}>
@@ -361,12 +362,20 @@ export default function DeliveryDriversPage() {
     {
       key: 'motorcycleNumber',
       header: t('deliveryDrivers.colMotorcycle'),
-      render: (driver) => (
-        <span className={styles.metaCell} dir="auto">
-          <Hash size={13} strokeWidth={1.8} aria-hidden="true" />
-          {driver.motorcycleNumber || t('deliveryDrivers.notProvided')}
-        </span>
-      ),
+      render: (driver) => {
+        const parts = parseMotorcyclePlate(driver.motorcycleNumber);
+        if (!parts.letters && !parts.numbers) {
+          return <span className={styles.metaCell}>{t('deliveryDrivers.notProvided')}</span>;
+        }
+        return (
+          <EgyptianMotoPlate
+            letters={parts.letters}
+            numbers={parts.numbers}
+            isActive={driver.isActive}
+            size="sm"
+          />
+        );
+      },
     },
     {
       key: 'status',
@@ -665,10 +674,21 @@ export default function DeliveryDriversPage() {
                             <Phone size={13} strokeWidth={1.8} aria-hidden="true" />
                             {driver.phoneNumber || t('deliveryDrivers.notProvided')}
                           </span>
-                          <span className={styles.metaCell} dir="auto">
-                            <Hash size={13} strokeWidth={1.8} aria-hidden="true" />
-                            {driver.motorcycleNumber || t('deliveryDrivers.notProvided')}
-                          </span>
+                          {(() => {
+                            const parts = parseMotorcyclePlate(driver.motorcycleNumber);
+                            return parts.letters || parts.numbers ? (
+                              <EgyptianMotoPlate
+                                letters={parts.letters}
+                                numbers={parts.numbers}
+                                isActive={driver.isActive}
+                                size="sm"
+                              />
+                            ) : (
+                              <span className={styles.metaCell}>
+                                {t('deliveryDrivers.notProvided')}
+                              </span>
+                            );
+                          })()}
                         </div>
 
                         <div className={styles.mobileCardBottom}>
