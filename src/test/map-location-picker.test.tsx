@@ -1,3 +1,4 @@
+import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -74,14 +75,16 @@ function renderWithProviders(
 }
 
 describe('MapLibre configuration & OpenFreeMap styles', () => {
-  it('loads valid free OpenFreeMap Light and Dark Luqma styles with zero paid keys', () => {
+  it('loads valid free OpenFreeMap Light and Dark Luqma styles with zero paid keys and zero MapLibre style-spec errors', () => {
     const light = getMapStyleForTheme('light');
     const dark = getMapStyleForTheme('dark');
 
     expect(isValidMapStyle(light)).toBe(true);
     expect(isValidMapStyle(dark)).toBe(true);
-    expect(JSON.stringify(light)).toContain('tiles.openfreemap.org');
-    expect(JSON.stringify(dark)).toContain('tiles.openfreemap.org');
+    expect(validateStyleMin(light)).toEqual([]);
+    expect(validateStyleMin(dark)).toEqual([]);
+    expect(JSON.stringify(light)).toContain('tiles.openfreemap.org/planet');
+    expect(JSON.stringify(dark)).toContain('tiles.openfreemap.org/planet');
     expect(JSON.stringify(light)).not.toContain('mapbox');
     expect(JSON.stringify(dark)).not.toContain('googleapis');
     expect(OPENFREEMAP_ATTRIBUTION).toContain('OpenStreetMap');
