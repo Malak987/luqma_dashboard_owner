@@ -6,6 +6,7 @@ import { Input } from '../../../components/ui/Field';
 import { useI18n } from '../../../i18n/context';
 import type { TranslationKey } from '../../../i18n/en';
 import { ApiError } from '../../../lib/api/errors';
+import { cx } from '../../../lib/cx';
 import type { DeliveryDriverData, DeliveryDriverInput } from '../api/deliveryDriver.types';
 import {
   DELIVERY_DRIVER_LIMITS,
@@ -13,6 +14,7 @@ import {
   type DeliveryDriverFormErrorCode,
   type DeliveryDriverFormErrors,
 } from '../domain/deliveryDriverForm';
+import { DeliveryDriverVisual } from './DeliveryDriverVisual';
 import styles from './DeliveryDriverFormDialog.module.css';
 
 interface DeliveryDriverFormDialogProps {
@@ -40,9 +42,13 @@ export function DeliveryDriverFormDialog({
   onSubmit,
 }: DeliveryDriverFormDialogProps) {
   const { t } = useI18n();
-  const [name, setName] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [motorcycleNumber, setMotorcycleNumber] = useState('');
+  const [name, setName] = useState(() => (mode === 'edit' && driver ? driver.name : ''));
+  const [phoneNumber, setPhoneNumber] = useState(() =>
+    mode === 'edit' && driver ? driver.phoneNumber : '',
+  );
+  const [motorcycleNumber, setMotorcycleNumber] = useState(() =>
+    mode === 'edit' && driver ? driver.motorcycleNumber : '',
+  );
   const [errors, setErrors] = useState<DeliveryDriverFormErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -68,6 +74,11 @@ export function DeliveryDriverFormDialog({
     setSubmitError(null);
     setSaving(false);
   }, [driver, mode, open]);
+
+  const previewIsActive = mode === 'edit' && driver ? driver.isActive : true;
+  const previewName = name.trim() || t('deliveryDrivers.previewUnnamed');
+  const previewPhone = phoneNumber.trim() || t('deliveryDrivers.notProvided');
+  const previewPlate = motorcycleNumber.trim() || t('deliveryDrivers.platePlaceholder');
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -138,6 +149,54 @@ export function DeliveryDriverFormDialog({
             {submitError}
           </div>
         )}
+
+        <section
+          className={cx(
+            styles.previewCard,
+            !previewIsActive && styles.previewCardInactive,
+          )}
+          aria-label={t('deliveryDrivers.previewTitle')}
+        >
+          <div className={styles.previewHeader}>
+            <span className={styles.previewTitle}>{t('deliveryDrivers.previewTitle')}</span>
+            <span
+              className={cx(
+                styles.plateBadge,
+                !motorcycleNumber.trim() && styles.plateBadgeEmpty,
+              )}
+              dir="auto"
+            >
+              <span className={styles.plateStripe} aria-hidden="true" />
+              <span className={styles.plateText}>{previewPlate}</span>
+            </span>
+          </div>
+
+          <div className={styles.previewStage}>
+            <DeliveryDriverVisual isActive={previewIsActive} size="lg" />
+          </div>
+
+          <div className={styles.previewFooter}>
+            <span
+              className={cx(
+                styles.previewName,
+                !name.trim() && styles.previewNamePlaceholder,
+              )}
+              dir="auto"
+            >
+              {previewName}
+            </span>
+            <span
+              className={cx(
+                styles.previewPhone,
+                !phoneNumber.trim() && styles.previewPhonePlaceholder,
+              )}
+              dir="ltr"
+            >
+              <Phone size={12} strokeWidth={1.9} aria-hidden="true" />
+              {previewPhone}
+            </span>
+          </div>
+        </section>
 
         <Input
           label={t('deliveryDrivers.fieldName')}

@@ -32,7 +32,14 @@ import {
   updateTable,
 } from './api/table.api';
 import type { TableData, TableInput } from './api/table.types';
-import { TABLE_TIER_LABEL_KEY, getTableSeatingTier } from './domain/tableSeating';
+import {
+  TABLE_TIER_LABEL_KEY,
+  TABLE_TIER_RANGE_KEY,
+  TABLE_TIER_SAMPLE_CAPACITY,
+  getTableSeatingTier,
+  groupTablesBySeatingTier,
+  sortTablesBySeatingOrder,
+} from './domain/tableSeating';
 import { TableFormDialog } from './ui/TableFormDialog';
 import { TableVisual } from './ui/TableVisual';
 import styles from './TablesPage.module.css';
@@ -221,7 +228,7 @@ export default function TablesPage() {
 
   const filteredTables = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return tables.filter((item) => {
+    const matched = tables.filter((item) => {
       if (filter === 'active' && !item.isActive) {
         return false;
       }
@@ -233,7 +240,13 @@ export default function TablesPage() {
       }
       return item.name.toLowerCase().includes(query);
     });
+    return sortTablesBySeatingOrder(matched);
   }, [filter, search, tables]);
+
+  const groupedTables = useMemo(
+    () => groupTablesBySeatingTier(filteredTables),
+    [filteredTables],
+  );
 
   const openCreate = () => {
     setDialogMode('create');
@@ -551,15 +564,48 @@ export default function TablesPage() {
                   />
                 </Panel>
               ) : viewMode === 'cards' ? (
-                <div className={styles.cardsGrid}>
-                  {filteredTables.map((table) => (
-                    <TableSeatingCard
-                      key={table.id}
-                      table={table}
-                      busy={togglingId !== null}
-                      onToggleActive={(item, next) => void handleToggleActive(item, next)}
-                      onEdit={openEdit}
-                    />
+                <div className={styles.tierSections}>
+                  {groupedTables.map((group) => (
+                    <section
+                      key={group.tier}
+                      className={styles.tierSection}
+                      data-seating-group={group.tier}
+                    >
+                      <header className={styles.tierSectionHeader}>
+                        <div className={styles.tierSectionHeading}>
+                          <TableVisual
+                            capacity={TABLE_TIER_SAMPLE_CAPACITY[group.tier]}
+                            isActive
+                            size="sm"
+                            decorative
+                          />
+                          <h2 className={styles.tierSectionTitle}>
+                            {t(TABLE_TIER_LABEL_KEY[group.tier])}
+                          </h2>
+                          <span className={styles.tierSectionRange}>
+                            {t(TABLE_TIER_RANGE_KEY[group.tier])}
+                          </span>
+                        </div>
+                        <span className={styles.tierSectionDivider} aria-hidden="true" />
+                        <span className={styles.tierSectionCount}>
+                          {t('tables.groupCount', {
+                            count: formatNumber(group.tables.length, locale),
+                          })}
+                        </span>
+                      </header>
+
+                      <div className={styles.cardsGrid}>
+                        {group.tables.map((table) => (
+                          <TableSeatingCard
+                            key={table.id}
+                            table={table}
+                            busy={togglingId !== null}
+                            onToggleActive={(item, next) => void handleToggleActive(item, next)}
+                            onEdit={openEdit}
+                          />
+                        ))}
+                      </div>
+                    </section>
                   ))}
                 </div>
               ) : (

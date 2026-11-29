@@ -12,7 +12,11 @@ import {
   updateTable,
 } from '../features/tables/api/table.api';
 import { validateTableForm } from '../features/tables/domain/tableForm';
-import { getTableSeatingTier } from '../features/tables/domain/tableSeating';
+import {
+  getTableSeatingTier,
+  groupTablesBySeatingTier,
+  sortTablesBySeatingOrder,
+} from '../features/tables/domain/tableSeating';
 import TablesPage, { TableSeatingCard } from '../features/tables/TablesPage';
 import { TableFormDialog } from '../features/tables/ui/TableFormDialog';
 import { TableVisual } from '../features/tables/ui/TableVisual';
@@ -397,5 +401,38 @@ describe('Tables UI rendering in EN and AR', () => {
     expect(editDialogEn).toContain('data-tier="banquet"');
     expect(editDialogEn).toContain('data-active="false"');
     expect(editDialogEn).toContain('Quick seating presets');
+  });
+
+  it('sorts and groups tables deterministically by seating tier, capacity, and natural name', () => {
+    const unsorted = [
+      { id: 't1', storeId, name: 'VIP 2', capacity: 10, isActive: true },
+      { id: 't2', storeId, name: 'Hall 10', capacity: 4, isActive: true },
+      { id: 't3', storeId, name: 'Bar 2', capacity: 2, isActive: true },
+      { id: 't4', storeId, name: 'Hall 2', capacity: 4, isActive: false },
+      { id: 't5', storeId, name: 'Booth 1', capacity: 6, isActive: true },
+      { id: 't6', storeId, name: 'Bar 1', capacity: 1, isActive: true },
+    ];
+
+    const sorted = sortTablesBySeatingOrder(unsorted);
+    expect(sorted.map((item) => item.name)).toEqual([
+      'Bar 1',
+      'Bar 2',
+      'Hall 2',
+      'Hall 10',
+      'Booth 1',
+      'VIP 2',
+    ]);
+
+    const grouped = groupTablesBySeatingTier(unsorted);
+    expect(grouped.map((group) => group.tier)).toEqual([
+      'chairs',
+      'booth',
+      'doubleBooth',
+      'banquet',
+    ]);
+    expect(grouped[0].tables.map((item) => item.name)).toEqual(['Bar 1', 'Bar 2']);
+    expect(grouped[1].tables.map((item) => item.name)).toEqual(['Hall 2', 'Hall 10']);
+    expect(grouped[2].tables.map((item) => item.name)).toEqual(['Booth 1']);
+    expect(grouped[3].tables.map((item) => item.name)).toEqual(['VIP 2']);
   });
 });
