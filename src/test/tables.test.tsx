@@ -12,8 +12,10 @@ import {
   updateTable,
 } from '../features/tables/api/table.api';
 import { validateTableForm } from '../features/tables/domain/tableForm';
-import TablesPage from '../features/tables/TablesPage';
+import { getTableSeatingTier } from '../features/tables/domain/tableSeating';
+import TablesPage, { TableSeatingCard } from '../features/tables/TablesPage';
 import { TableFormDialog } from '../features/tables/ui/TableFormDialog';
+import { TableVisual } from '../features/tables/ui/TableVisual';
 import { ar } from '../i18n/ar';
 import { I18nContext } from '../i18n/context';
 import { en, type TranslationKey } from '../i18n/en';
@@ -299,5 +301,101 @@ describe('Tables UI rendering in EN and AR', () => {
     expect(dialogAr).toContain('إضافة طاولة جديدة');
     expect(dialogAr).toContain('اسم الطاولة');
     expect(dialogAr).toContain('سعة الجلوس');
+    expect(dialogAr).toContain('معاينة شكل الطاولة');
+    expect(dialogAr).toContain('data-tier="booth"');
+    expect(dialogAr).toContain('data-active="true"');
+  });
+
+  it('maps table seating capacity to the 4 visual tiers and renders SVG visuals with active/inactive states', () => {
+    expect(getTableSeatingTier(1)).toBe('chairs');
+    expect(getTableSeatingTier(2)).toBe('chairs');
+    expect(getTableSeatingTier(3)).toBe('booth');
+    expect(getTableSeatingTier(4)).toBe('booth');
+    expect(getTableSeatingTier(5)).toBe('doubleBooth');
+    expect(getTableSeatingTier(6)).toBe('doubleBooth');
+    expect(getTableSeatingTier(7)).toBe('banquet');
+    expect(getTableSeatingTier(12)).toBe('banquet');
+
+    const chairsEn = renderWithProviders(
+      createElement(TableVisual, { capacity: 2, isActive: true }),
+      'en',
+    );
+    expect(chairsEn).toContain('data-tier="chairs"');
+    expect(chairsEn).toContain('data-active="true"');
+    expect(chairsEn).toContain('Chairs seating layout for 2 seats');
+
+    const doubleBoothEn = renderWithProviders(
+      createElement(TableVisual, { capacity: 6, isActive: true }),
+      'en',
+    );
+    expect(doubleBoothEn).toContain('data-tier="doubleBooth"');
+    expect(doubleBoothEn).toContain('Double booth seating layout for 6 seats');
+
+    const banquetInactiveEn = renderWithProviders(
+      createElement(TableVisual, { capacity: 12, isActive: false }),
+      'en',
+    );
+    expect(banquetInactiveEn).toContain('data-tier="banquet"');
+    expect(banquetInactiveEn).toContain('data-active="false"');
+    expect(banquetInactiveEn).toContain('>12<');
+
+    const banquetAr = renderWithProviders(
+      createElement(TableVisual, { capacity: 10, isActive: true }),
+      'ar',
+    );
+    expect(banquetAr).toContain('data-tier="banquet"');
+    expect(banquetAr).toContain('تصميم طاولة كبيرة');
+  });
+
+  it('renders visual seating cards and edit dialog live preview with accurate state and no delete actions', () => {
+    const activeCardEn = renderWithProviders(
+      createElement(TableSeatingCard, {
+        table: { id: tableId, storeId, name: 'Terrace 4', capacity: 4, isActive: true },
+        busy: false,
+        onToggleActive: () => undefined,
+        onEdit: () => undefined,
+      }),
+      'en',
+    );
+    expect(activeCardEn).toContain('Terrace 4');
+    expect(activeCardEn).toContain('Booth');
+    expect(activeCardEn).toContain('4 seats');
+    expect(activeCardEn).toContain('Active');
+    expect(activeCardEn).toContain('data-table-tier="booth"');
+    expect(activeCardEn).toContain('data-table-active="true"');
+    expect(activeCardEn.toLowerCase()).not.toContain('delete');
+
+    const inactiveCardAr = renderWithProviders(
+      createElement(TableSeatingCard, {
+        table: { id: tableId, storeId, name: 'قاعة كبرى', capacity: 10, isActive: false },
+        busy: false,
+        onToggleActive: () => undefined,
+        onEdit: () => undefined,
+      }),
+      'ar',
+    );
+    expect(inactiveCardAr).toContain('قاعة كبرى');
+    expect(inactiveCardAr).toContain('طاولة كبيرة');
+    expect(inactiveCardAr).toContain('غير نشطة');
+    expect(inactiveCardAr).toContain('data-table-tier="banquet"');
+    expect(inactiveCardAr).toContain('data-table-active="false"');
+    expect(inactiveCardAr).not.toContain('حذف');
+
+    const editDialogEn = renderWithProviders(
+      createElement(TableFormDialog, {
+        open: true,
+        mode: 'edit',
+        table: { id: tableId, storeId, name: 'VIP Banquet', capacity: 10, isActive: false },
+        onClose: () => undefined,
+        onSubmit: async () => undefined,
+      }),
+      'en',
+    );
+    expect(editDialogEn).toContain('Live seating preview');
+    expect(editDialogEn).toContain('VIP Banquet');
+    expect(editDialogEn).toContain('Banquet');
+    expect(editDialogEn).toContain('data-tier="banquet"');
+    expect(editDialogEn).toContain('data-active="false"');
+    expect(editDialogEn).toContain('Quick seating presets');
   });
 });
