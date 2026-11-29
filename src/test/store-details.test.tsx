@@ -8,14 +8,17 @@ import { SessionContext, type SessionContextValue } from '../features/auth/sessi
 import { CategoryCard } from '../features/categories/CategoryCard';
 import { Sidebar } from '../features/dashboard/Sidebar';
 import { Topbar } from '../features/dashboard/Topbar';
+import { currentNavItem, navigation } from '../features/dashboard/navigation';
 import type { MenuCategoryData } from '../features/menuCategories/api/menuCategory.types';
 import OverviewPage from '../features/overview/OverviewPage';
 import { ProfileContext, type ProfileContextValue } from '../features/profile/session/context';
 import { ProfileSettingsCard } from '../features/profile/ui/ProfileSettingsCard';
+import SettingsPage from '../features/settings/SettingsPage';
 import { getStoreById } from '../features/store/api/store.api';
 import { createOwnerStoreScopeFromSession } from '../features/store/domain/ownership';
 import type { OwnerStore } from '../features/store/domain/store';
 import { StoreContext, type StoreContextValue } from '../features/store/session/context';
+import { RestaurantClassificationPanel } from '../features/store/ui/RestaurantClassificationPanel';
 import { RestaurantIdentityCard } from '../features/store/ui/RestaurantIdentityCard';
 import { RestaurantSettingsCard } from '../features/store/ui/RestaurantSettingsCard';
 import { ar } from '../i18n/ar';
@@ -448,12 +451,18 @@ describe('Dashboard restaurant identity and menu category UI', () => {
     expect(htmlAr).not.toContain(storeId);
   });
 
-  it('renders ProfileSettingsCard with useful account fields while hiding internal User ID in EN and AR', () => {
+  it('renders ProfileSettingsCard strictly read-only without inputs, save, or photo upload controls in EN and AR', () => {
     const htmlEn = renderWithProviders(createElement(ProfileSettingsCard), { locale: 'en' });
     expect(htmlEn).toContain('Nour Hassan');
     expect(htmlEn).toContain('owner@example.com');
     expect(htmlEn).toContain('Owner');
     expect(htmlEn).toContain('Address');
+    expect(htmlEn).toContain('Read-only');
+    expect(htmlEn).toContain('Refresh');
+    expect(htmlEn).not.toContain('<form');
+    expect(htmlEn).not.toContain('<input');
+    expect(htmlEn).not.toContain('Save changes');
+    expect(htmlEn).not.toContain('Change photo');
     expect(htmlEn).not.toContain(ownerSession.user.userId);
     expect(htmlEn).not.toContain('User ID');
 
@@ -461,49 +470,131 @@ describe('Dashboard restaurant identity and menu category UI', () => {
     expect(htmlAr).toContain('Nour Hassan');
     expect(htmlAr).toContain('owner@example.com');
     expect(htmlAr).toContain('العنوان');
+    expect(htmlAr).toContain('للقراءة فقط');
+    expect(htmlAr).not.toContain('<form');
+    expect(htmlAr).not.toContain('<input');
+    expect(htmlAr).not.toContain('حفظ التغييرات');
+    expect(htmlAr).not.toContain('تغيير الصورة');
     expect(htmlAr).not.toContain(ownerSession.user.userId);
     expect(htmlAr).not.toContain('معرّف المستخدم');
   });
 
-  it('renders RestaurantSettingsCard in read-only and edit modes across EN/AR, RTL/LTR, and light/dark themes without exposing internal IDs', () => {
-    // Read-only mode shows Edit button and localized details, never internal IDs
+  it('renders RestaurantSettingsCard strictly read-only across EN/AR and light/dark themes without edit, upload, or map controls', () => {
     const readOnlyAr = renderWithProviders(createElement(RestaurantSettingsCard), {
       locale: 'ar',
       theme: 'light',
     });
-    expect(readOnlyAr).toContain('تعديل');
     expect(readOnlyAr).toContain('مطعم النيل للمشويات');
+    expect(readOnlyAr).toContain('مشويات');
     expect(readOnlyAr).toContain('شرقي');
+    expect(readOnlyAr).toContain('للقراءة فقط');
+    expect(readOnlyAr).toContain('تحديث');
+    expect(readOnlyAr).not.toContain('<form');
+    expect(readOnlyAr).not.toContain('<input');
+    expect(readOnlyAr).not.toContain('حفظ التغييرات');
+    expect(readOnlyAr).not.toContain('تحديد الموقع على الخريطة');
+    expect(readOnlyAr).not.toContain('رفع شعار');
     expect(readOnlyAr).not.toContain(storeId);
     expect(readOnlyAr).not.toContain(sampleStore.mainCategoryId!);
     expect(readOnlyAr).not.toContain(sampleStore.cuisines[0].id!);
 
-    // Edit mode in English LTR dark theme
-    const editEnDark = renderWithProviders(
-      createElement(RestaurantSettingsCard, { initialEditing: true }),
-      { locale: 'en', theme: 'dark' },
-    );
-    expect(editEnDark).toContain('Save changes');
-    expect(editEnDark).toContain('Cancel');
-    expect(editEnDark).toContain('Basic information');
-    expect(editEnDark).toContain('Delivery &amp; pricing');
-    expect(editEnDark).toContain('Nile Grill House');
-    expect(editEnDark).toContain('dir="rtl"');
-    expect(editEnDark).toContain('dir="ltr"');
-    expect(editEnDark).toContain('Owner store updates require backend authorization');
-    expect(editEnDark).not.toContain(storeId);
-    expect(editEnDark).not.toContain('ownerPassword');
-    expect(editEnDark).not.toContain('ownerEmail');
+    const readOnlyEnDark = renderWithProviders(createElement(RestaurantSettingsCard), {
+      locale: 'en',
+      theme: 'dark',
+    });
+    expect(readOnlyEnDark).toContain('Nile Grill House');
+    expect(readOnlyEnDark).toContain('Grills');
+    expect(readOnlyEnDark).toContain('Oriental');
+    expect(readOnlyEnDark).toContain('Read-only');
+    expect(readOnlyEnDark).toContain('Refresh');
+    expect(readOnlyEnDark).not.toContain('<form');
+    expect(readOnlyEnDark).not.toContain('<input');
+    expect(readOnlyEnDark).not.toContain('Save changes');
+    expect(readOnlyEnDark).not.toContain('Pick location on map');
+    expect(readOnlyEnDark).not.toContain('Upload logo');
+    expect(readOnlyEnDark).not.toContain(storeId);
+    expect(readOnlyEnDark).not.toContain('ownerPassword');
+    expect(readOnlyEnDark).not.toContain('ownerEmail');
+  });
 
-    // Edit mode in Arabic RTL light theme
-    const editArLight = renderWithProviders(
-      createElement(RestaurantSettingsCard, { initialEditing: true }),
-      { locale: 'ar', theme: 'light' },
+  it('removes the Security section from SettingsPage while keeping Appearance and Notifications', () => {
+    const settingsEn = renderWithProviders(createElement(SettingsPage), { locale: 'en' });
+    expect(settingsEn).toContain('Appearance');
+    expect(settingsEn).toContain('Notifications');
+    expect(settingsEn).toContain('Language &amp; direction');
+    expect(settingsEn).not.toContain('Change password');
+    expect(settingsEn).not.toContain('Two-factor authentication');
+    expect(settingsEn).not.toContain('Active sessions');
+
+    const settingsAr = renderWithProviders(createElement(SettingsPage), { locale: 'ar' });
+    expect(settingsAr).toContain('المظهر');
+    expect(settingsAr).toContain('الإشعارات');
+    expect(settingsAr).toContain('اللغة والاتجاه');
+    expect(settingsAr).not.toContain('تغيير كلمة المرور');
+    expect(settingsAr).not.toContain('المصادقة الثنائية');
+    expect(settingsAr).not.toContain('الجلسات النشطة');
+  });
+
+  it('renders RestaurantClassificationPanel with only restaurant-associated MainCategory & Cuisines (read-only) and handles missing values gracefully', () => {
+    const htmlAr = renderWithProviders(createElement(RestaurantClassificationPanel), {
+      locale: 'ar',
+    });
+    expect(htmlAr).toContain('مشويات');
+    expect(htmlAr).toContain('شرقي');
+    expect(htmlAr).toContain('للقراءة فقط');
+    expect(htmlAr).not.toContain('<button');
+    expect(htmlAr).not.toContain('<input');
+    expect(htmlAr).not.toContain(sampleStore.mainCategoryId!);
+
+    const htmlEn = renderWithProviders(createElement(RestaurantClassificationPanel), {
+      locale: 'en',
+    });
+    expect(htmlEn).toContain('Grills');
+    expect(htmlEn).toContain('Oriental');
+    expect(htmlEn).toContain('Read-only');
+
+    const emptyHtml = renderWithProviders(createElement(RestaurantClassificationPanel), {
+      locale: 'en',
+      storeValue: {
+        store: {
+          ...sampleStore,
+          mainCategoryId: null,
+          mainCategoryNameAr: null,
+          mainCategoryNameEn: null,
+          cuisines: [],
+        },
+      },
+    });
+    expect(emptyHtml).toContain('Not assigned');
+    expect(emptyHtml).toContain('No cuisines assigned to this restaurant.');
+  });
+
+  it('updates Sidebar navigation labels and exposes /categories, /tables, and /delivery-drivers routes', () => {
+    const sidebarAr = renderWithProviders(
+      createElement(Sidebar, { open: true, onClose: () => undefined }),
+      { locale: 'ar' },
     );
-    expect(editArLight).toContain('حفظ التغييرات');
-    expect(editArLight).toContain('إلغاء');
-    expect(editArLight).toContain('المعلومات الأساسية');
-    expect(editArLight).toContain('تحديث بيانات المطعم يتطلب صلاحية المالك في الخادم');
-    expect(editArLight).not.toContain(storeId);
+    expect(sidebarAr).toContain('الفئات والمأكولات');
+    expect(sidebarAr).toContain('الطاولات');
+    expect(sidebarAr).toContain('سائقو التوصيل');
+    expect(sidebarAr).toContain('href="/categories"');
+    expect(sidebarAr).toContain('href="/tables"');
+    expect(sidebarAr).toContain('href="/delivery-drivers"');
+
+    const sidebarEn = renderWithProviders(
+      createElement(Sidebar, { open: true, onClose: () => undefined }),
+      { locale: 'en' },
+    );
+    expect(sidebarEn).toContain('Categories &amp; Cuisines');
+    expect(sidebarEn).toContain('Tables');
+    expect(sidebarEn).toContain('Delivery Drivers');
+
+    const paths = navigation.flatMap((group) => group.items.map((item) => item.to));
+    expect(paths).toContain('/categories');
+    expect(paths).toContain('/tables');
+    expect(paths).toContain('/delivery-drivers');
+    expect(currentNavItem('/tables')?.labelKey).toBe('nav.tables');
+    expect(currentNavItem('/delivery-drivers')?.labelKey).toBe('nav.deliveryDrivers');
+    expect(currentNavItem('/categories')?.labelKey).toBe('nav.categories');
   });
 });

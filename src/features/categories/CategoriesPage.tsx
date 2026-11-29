@@ -36,6 +36,7 @@ import { MenuItemCard } from '../menuItems/ui/MenuItemCard';
 import { MenuItemFormDialog } from '../menuItems/ui/MenuItemFormDialog';
 import { getStoreName } from '../store/domain/store';
 import { useStore } from '../store/session/context';
+import { RestaurantClassificationPanel } from '../store/ui/RestaurantClassificationPanel';
 import { CategoryCard } from './CategoryCard';
 import { CategoryFormDialog } from './CategoryFormDialog';
 import styles from './CategoriesPage.module.css';
@@ -467,6 +468,8 @@ export default function CategoriesPage() {
           ) : undefined
         }
       />
+
+      <RestaurantClassificationPanel />
 
       {status === 'loading' || status === 'idle' ? (
         <div className={styles.grid} aria-busy="true" aria-label={t('categories.loading')}>

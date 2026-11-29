@@ -1,11 +1,9 @@
 import { useState } from 'react';
-import { Check, Info, KeyRound, MonitorSmartphone, ShieldCheck } from 'lucide-react';
+import { Check, Info } from 'lucide-react';
 import { useI18n } from '../../i18n/context';
 import { useTheme } from '../../theme/context';
-import { useToast } from '../../components/feedback/ToastContext';
 import { cx } from '../../lib/cx';
 import { Badge, Switch } from '../../components/ui/Primitives';
-import { Button } from '../../components/ui/Button';
 import { PageHeader, SectionCard } from '../../components/ui/Panel';
 import { ProfileSettingsCard } from '../profile/ui/ProfileSettingsCard';
 import { RestaurantSettingsCard } from '../store/ui/RestaurantSettingsCard';
@@ -14,7 +12,6 @@ import styles from './SettingsPage.module.css';
 export default function SettingsPage() {
   const { t, locale, setLocale } = useI18n();
   const { theme, setTheme } = useTheme();
-  const { toast } = useToast();
 
   const [prefs, setPrefs] = useState({
     email: true,
@@ -44,37 +41,6 @@ export default function SettingsPage() {
       <div className={styles.grid}>
         <div className={styles.column}>
           <ProfileSettingsCard />
-
-          <SectionCard
-            title={t('settings.notificationsTitle')}
-            subtitle={t('settings.notificationsSubtitle')}
-            className={styles.card}
-          >
-            <div className={styles.prefList}>
-              {(
-                [
-                  ['email', 'settings.emailNotifications', 'settings.emailNotificationsDesc'],
-                  ['push', 'settings.pushNotifications', 'settings.pushNotificationsDesc'],
-                  ['weekly', 'settings.weeklySummary', 'settings.weeklySummaryDesc'],
-                  ['updates', 'settings.productUpdates', 'settings.productUpdatesDesc'],
-                ] as const
-              ).map(([key, titleKey, descKey]) => (
-                <div className={styles.prefRow} key={key}>
-                  <div className={styles.prefCopy}>
-                    <p className={styles.prefTitle}>{t(titleKey)}</p>
-                    <p className={styles.prefDesc}>{t(descKey)}</p>
-                  </div>
-                  <Switch
-                    checked={prefs[key]}
-                    label={t(titleKey)}
-                    onChange={(checked) =>
-                      setPrefs((current) => ({ ...current, [key]: checked }))
-                    }
-                  />
-                </div>
-              ))}
-            </div>
-          </SectionCard>
         </div>
 
         <div className={styles.column}>
@@ -146,49 +112,33 @@ export default function SettingsPage() {
           </SectionCard>
 
           <SectionCard
-            title={t('settings.securityTitle')}
-            subtitle={t('settings.securitySubtitle')}
+            title={t('settings.notificationsTitle')}
+            subtitle={t('settings.notificationsSubtitle')}
             className={styles.card}
           >
-            <div className={styles.securityList}>
-              <div className={styles.securityRow}>
-                <span className={styles.securityIcon} aria-hidden="true">
-                  <KeyRound size={15} strokeWidth={1.8} />
-                </span>
-                <div className={styles.prefCopy}>
-                  <p className={styles.prefTitle}>{t('settings.changePassword')}</p>
-                  <p className={styles.prefDesc}>{t('settings.changePasswordDesc')}</p>
+            <div className={styles.prefList}>
+              {(
+                [
+                  ['email', 'settings.emailNotifications', 'settings.emailNotificationsDesc'],
+                  ['push', 'settings.pushNotifications', 'settings.pushNotificationsDesc'],
+                  ['weekly', 'settings.weeklySummary', 'settings.weeklySummaryDesc'],
+                  ['updates', 'settings.productUpdates', 'settings.productUpdatesDesc'],
+                ] as const
+              ).map(([key, titleKey, descKey]) => (
+                <div className={styles.prefRow} key={key}>
+                  <div className={styles.prefCopy}>
+                    <p className={styles.prefTitle}>{t(titleKey)}</p>
+                    <p className={styles.prefDesc}>{t(descKey)}</p>
+                  </div>
+                  <Switch
+                    checked={prefs[key]}
+                    label={t(titleKey)}
+                    onChange={(checked) =>
+                      setPrefs((current) => ({ ...current, [key]: checked }))
+                    }
+                  />
                 </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => toast(t('settings.changePasswordToast'))}
-                >
-                  {t('settings.changePassword')}
-                </Button>
-              </div>
-
-              <div className={styles.securityRow}>
-                <span className={styles.securityIcon} aria-hidden="true">
-                  <ShieldCheck size={15} strokeWidth={1.8} />
-                </span>
-                <div className={styles.prefCopy}>
-                  <p className={styles.prefTitle}>{t('settings.twoFactor')}</p>
-                  <p className={styles.prefDesc}>{t('settings.twoFactorDesc')}</p>
-                </div>
-                <Switch checked={false} disabled label={t('settings.twoFactor')} onChange={() => undefined} />
-              </div>
-
-              <div className={styles.securityRow}>
-                <span className={styles.securityIcon} aria-hidden="true">
-                  <MonitorSmartphone size={15} strokeWidth={1.8} />
-                </span>
-                <div className={styles.prefCopy}>
-                  <p className={styles.prefTitle}>{t('settings.sessions')}</p>
-                  <p className={styles.prefDesc}>{t('settings.sessionsDesc')}</p>
-                </div>
-                <Badge tone="neutral">{t('common.preview')}</Badge>
-              </div>
+              ))}
             </div>
           </SectionCard>
         </div>

@@ -8,6 +8,7 @@ import {
   Store,
   Tag,
   Truck,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Panel } from '../../../components/ui/Panel';
@@ -17,6 +18,7 @@ import { ApiError } from '../../../lib/api/errors';
 import { formatCurrency, formatNumber, formatRating } from '../../../lib/format';
 import {
   formatStoreTime,
+  getStoreCuisineName,
   getStoreDescription,
   getStoreMainCategory,
   getStoreName,
@@ -94,6 +96,9 @@ export function RestaurantIdentityCard() {
   const name = getStoreName(store, locale);
   const description = getStoreDescription(store, locale);
   const mainCategory = getStoreMainCategory(store, locale);
+  const cuisineLabels = store.cuisines
+    .map((cuisine) => getStoreCuisineName(cuisine, locale))
+    .filter((label): label is string => label !== null && label.trim().length > 0);
   const openFormatted = formatStoreTime(store.openTime, locale);
   const closeFormatted = formatStoreTime(store.closeTime, locale);
 
@@ -207,6 +212,18 @@ export function RestaurantIdentityCard() {
                 t('store.deliveryTime', {
                   minutes: formatNumber(store.deliveryTimeMinutes, locale),
                 })}
+            </dd>
+          </div>
+        )}
+
+        {cuisineLabels.length > 0 && (
+          <div className={styles.metaItem}>
+            <dt className={styles.metaLabel}>
+              <UtensilsCrossed size={13} strokeWidth={1.8} aria-hidden="true" />
+              {t('store.fieldCuisines')}
+            </dt>
+            <dd className={styles.metaValue} dir="auto">
+              {cuisineLabels.join(' · ')}
             </dd>
           </div>
         )}

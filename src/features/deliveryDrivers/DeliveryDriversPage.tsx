@@ -1,0 +1,537 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Bike,
+  CheckCircle2,
+  Hash,
+  Pencil,
+  Phone,
+  Plus,
+  RefreshCw,
+  Users,
+} from 'lucide-react';
+import { useToast } from '../../components/feedback/ToastContext';
+import { Button } from '../../components/ui/Button';
+import { CompactStats } from '../../components/ui/CompactStats';
+import { DataTable, type Column } from '../../components/ui/DataTable';
+import { IconButton } from '../../components/ui/IconButton';
+import { EmptyState, PageHeader, Panel } from '../../components/ui/Panel';
+import { Badge, SegmentedControl, Switch } from '../../components/ui/Primitives';
+import { SearchBox } from '../../components/ui/SearchBox';
+import { useI18n } from '../../i18n/context';
+import { ApiError } from '../../lib/api/errors';
+import { formatNumber } from '../../lib/format';
+import { ScopedRequestRunner } from '../../lib/scopedRequest';
+import { getStoreName } from '../store/domain/store';
+import { useStore } from '../store/session/context';
+import {
+  createDeliveryDriver,
+  getDeliveryDrivers,
+  setDeliveryDriverActive,
+  updateDeliveryDriver,
+} from './api/deliveryDriver.api';
+import type { DeliveryDriverData, DeliveryDriverInput } from './api/deliveryDriver.types';
+import { DeliveryDriverFormDialog } from './ui/DeliveryDriverFormDialog';
+import styles from './DeliveryDriversPage.module.css';
+
+type StatusFilter = 'all' | 'active' | 'inactive';
+type LoadStatus = 'idle' | 'loading' | 'success' | 'error';
+
+/**
+ * Owner-facing Delivery Drivers management page scoped strictly to the
+ * authenticated Owner's trusted Store scope (`useStore().scope`).
+ * Supports list, create, edit, and activate/deactivate, always refreshing via
+ * GetAll after mutations. Delete is not exposed.
+ */
+export default function DeliveryDriversPage() {
+  const { t, locale } = useI18n();
+  const { toast } = useToast();
+  const { scope, store } = useStore();
+
+  const [drivers, setDrivers] = useState<DeliveryDriverData[]>([]);
+  const [status, setStatus] = useState<LoadStatus>('idle');
+  const [error, setError] = useState<unknown>(null);
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<StatusFilter>('all');
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogMode, setDialogMode] = useState<'create' | 'edit'>('create');
+  const [editingDriver, setEditingDriver] = useState<DeliveryDriverData | null>(null);
+
+  const runnerRef = useRef<ScopedRequestRunner | null>(null);
+  if (!runnerRef.current) {
+    runnerRef.current = new ScopedRequestRunner();
+  }
+  const togglingRef = useRef(false);
+
+  const scopeKey = scope ? `${scope.ownerId}:${scope.storeId}` : null;
+  const activeScopeKeyRef = useRef<string | null>(scopeKey);
+  activeScopeKeyRef.current = scopeKey;
+
+  const loadDrivers = useCallback(
+    (force = false): Promise<void> => {
+      const runner = runnerRef.current!;
+      if (!scope) {
+        runner.cancel();
+        setDrivers([]);
+        setStatus('idle');
+        setError(null);
+        return Promise.resolve();
+      }
+
+      const expectedScopeKey = `${scope.ownerId}:${scope.storeId}`;
+      return runner.run(
+        (signal) => getDeliveryDrivers(scope, undefined, signal),
+        {
+          onStart: () => {
+            setStatus((current) => (current === 'success' ? current : 'loading'));
+            setError(null);
+          },
+          onSuccess: (list) => {
+            if (activeScopeKeyRef.current !== expectedScopeKey) {
+              return;
+            }
+            setDrivers(list);
+            setStatus('success');
+          },
+          onError: (caught) => {
+            if (activeScopeKeyRef.current !== expectedScopeKey) {
+              return;
+            }
+            setDrivers([]);
+            setError(caught);
+            setStatus('error');
+          },
+        },
+        { dedupe: !force },
+      );
+    },
+    [scope],
+  );
+
+  useEffect(() => {
+    const runner = runnerRef.current!;
+    runner.cancel();
+    togglingRef.current = false;
+
+    setDrivers([]);
+    setError(null);
+    setSearch('');
+    setFilter('all');
+    setDialogOpen(false);
+    setEditingDriver(null);
+    setTogglingId(null);
+
+    if (!scope) {
+      setStatus('idle');
+      return;
+    }
+
+    setStatus('loading');
+    void loadDrivers(true);
+
+    return () => {
+      runner.cancel();
+    };
+  }, [loadDrivers, scope]);
+
+  const activeCount = useMemo(
+    () => drivers.filter((item) => item.isActive).length,
+    [drivers],
+  );
+  const inactiveCount = drivers.length - activeCount;
+
+  const filteredDrivers = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return drivers.filter((item) => {
+      if (filter === 'active' && !item.isActive) {
+        return false;
+      }
+      if (filter === 'inactive' && item.isActive) {
+        return false;
+      }
+      if (!query) {
+        return true;
+      }
+      return (
+        item.name.toLowerCase().includes(query) ||
+        item.phoneNumber.toLowerCase().includes(query) ||
+        item.motorcycleNumber.toLowerCase().includes(query)
+      );
+    });
+  }, [drivers, filter, search]);
+
+  const openCreate = () => {
+    setDialogMode('create');
+    setEditingDriver(null);
+    setDialogOpen(true);
+  };
+
+  const openEdit = (driver: DeliveryDriverData) => {
+    setDialogMode('edit');
+    setEditingDriver(driver);
+    setDialogOpen(true);
+  };
+
+  const handleSave = async (input: DeliveryDriverInput) => {
+    if (!scope) {
+      return;
+    }
+
+    const requestScopeKey = `${scope.ownerId}:${scope.storeId}`;
+
+    if (dialogMode === 'create') {
+      await createDeliveryDriver(scope, input);
+      if (activeScopeKeyRef.current !== requestScopeKey) {
+        return;
+      }
+      toast(t('deliveryDrivers.createSuccess'), 'success');
+    } else if (dialogMode === 'edit' && editingDriver) {
+      await updateDeliveryDriver(scope, editingDriver.id, input);
+      if (activeScopeKeyRef.current !== requestScopeKey) {
+        return;
+      }
+      toast(t('deliveryDrivers.updateSuccess'), 'success');
+    } else {
+      return;
+    }
+
+    setDialogOpen(false);
+    setEditingDriver(null);
+    await loadDrivers(true);
+  };
+
+  const handleToggleActive = async (driver: DeliveryDriverData, nextActive: boolean) => {
+    if (!scope || togglingRef.current || togglingId !== null) {
+      return;
+    }
+
+    const requestScopeKey = `${scope.ownerId}:${scope.storeId}`;
+    togglingRef.current = true;
+    setTogglingId(driver.id);
+
+    try {
+      await setDeliveryDriverActive(scope, driver.id, nextActive);
+      if (activeScopeKeyRef.current !== requestScopeKey) {
+        return;
+      }
+      toast(
+        nextActive
+          ? t('deliveryDrivers.toggleSuccessActive')
+          : t('deliveryDrivers.toggleSuccessInactive'),
+        'success',
+      );
+      await loadDrivers(true);
+    } catch (caught) {
+      if (activeScopeKeyRef.current !== requestScopeKey) {
+        return;
+      }
+      const forbidden =
+        caught instanceof ApiError &&
+        (caught.kind === 'forbidden' || caught.kind === 'ownership-unverified');
+      toast(
+        forbidden ? t('deliveryDrivers.forbiddenError') : t('deliveryDrivers.toggleError'),
+        'error',
+      );
+    } finally {
+      if (activeScopeKeyRef.current === requestScopeKey) {
+        togglingRef.current = false;
+        setTogglingId(null);
+      }
+    }
+  };
+
+  const columns: Column<DeliveryDriverData>[] = [
+    {
+      key: 'name',
+      header: t('deliveryDrivers.colName'),
+      render: (driver) => (
+        <div className={styles.nameCell}>
+          <span className={styles.driverIcon} aria-hidden="true">
+            <Bike size={15} strokeWidth={1.8} />
+          </span>
+          <span className={styles.driverName} dir="auto">
+            {driver.name}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: 'phoneNumber',
+      header: t('deliveryDrivers.colPhone'),
+      render: (driver) => (
+        <span className={styles.metaCell} dir="ltr">
+          <Phone size={13} strokeWidth={1.8} aria-hidden="true" />
+          {driver.phoneNumber || t('deliveryDrivers.notProvided')}
+        </span>
+      ),
+    },
+    {
+      key: 'motorcycleNumber',
+      header: t('deliveryDrivers.colMotorcycle'),
+      render: (driver) => (
+        <span className={styles.metaCell} dir="auto">
+          <Hash size={13} strokeWidth={1.8} aria-hidden="true" />
+          {driver.motorcycleNumber || t('deliveryDrivers.notProvided')}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: t('deliveryDrivers.colStatus'),
+      render: (driver) => (
+        <Badge tone={driver.isActive ? 'success' : 'neutral'} dot>
+          {driver.isActive
+            ? t('deliveryDrivers.statusActive')
+            : t('deliveryDrivers.statusInactive')}
+        </Badge>
+      ),
+    },
+    {
+      key: 'actions',
+      header: t('deliveryDrivers.colActions'),
+      align: 'end',
+      render: (driver) => (
+        <div className={styles.actionsCell}>
+          <Switch
+            checked={driver.isActive}
+            disabled={togglingId !== null}
+            label={t('deliveryDrivers.toggleActiveAria', { name: driver.name })}
+            onChange={(next) => void handleToggleActive(driver, next)}
+          />
+          <IconButton
+            label={t('deliveryDrivers.editAria', { name: driver.name })}
+            size="sm"
+            disabled={togglingId !== null}
+            onClick={() => openEdit(driver)}
+          >
+            <Pencil size={14} strokeWidth={1.8} aria-hidden="true" />
+          </IconButton>
+        </div>
+      ),
+    },
+  ];
+
+  const storeName = store ? getStoreName(store, locale) : null;
+  const isForbiddenError =
+    error instanceof ApiError &&
+    (error.kind === 'forbidden' || error.kind === 'ownership-unverified');
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow={t('deliveryDrivers.eyebrow')}
+        title={t('deliveryDrivers.title')}
+        description={t('deliveryDrivers.subtitle')}
+        meta={storeName ? <Badge tone="accent">{storeName}</Badge> : undefined}
+        actions={
+          scope ? (
+            <Button
+              size="sm"
+              icon={<Plus size={15} strokeWidth={2} aria-hidden="true" />}
+              onClick={openCreate}
+            >
+              {t('deliveryDrivers.newDriver')}
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {status === 'loading' || status === 'idle' ? (
+        <div
+          className={styles.loadingList}
+          aria-busy="true"
+          aria-label={t('deliveryDrivers.loading')}
+        >
+          {[0, 1, 2, 3].map((slot) => (
+            <div className={styles.skeletonRow} key={slot} />
+          ))}
+        </div>
+      ) : status === 'error' ? (
+        <Panel>
+          <div className={styles.errorState} role="alert">
+            <div className={styles.errorCopy}>
+              <span className={styles.errorIcon} aria-hidden="true">
+                <AlertTriangle size={18} strokeWidth={1.8} />
+              </span>
+              <div>
+                <h2 className={styles.errorTitle}>{t('deliveryDrivers.loadErrorTitle')}</h2>
+                <p className={styles.errorBody}>
+                  {isForbiddenError
+                    ? t('deliveryDrivers.forbiddenError')
+                    : t('deliveryDrivers.loadErrorBody')}
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<RefreshCw size={14} strokeWidth={1.8} aria-hidden="true" />}
+              onClick={() => void loadDrivers(true)}
+            >
+              {t('common.retry')}
+            </Button>
+          </div>
+        </Panel>
+      ) : (
+        <>
+          <CompactStats
+            className={styles.stats}
+            items={[
+              {
+                icon: <Bike size={16} strokeWidth={1.8} />,
+                label: t('deliveryDrivers.statTotal'),
+                value: formatNumber(drivers.length, locale),
+                tone: 'primary',
+              },
+              {
+                icon: <CheckCircle2 size={16} strokeWidth={1.8} />,
+                label: t('deliveryDrivers.statActive'),
+                value: formatNumber(activeCount, locale),
+                tone: 'success',
+              },
+              {
+                icon: <Users size={16} strokeWidth={1.8} />,
+                label: t('deliveryDrivers.statInactive'),
+                value: formatNumber(inactiveCount, locale),
+                tone: 'accent',
+              },
+            ]}
+          />
+
+          {drivers.length === 0 ? (
+            <Panel>
+              <EmptyState
+                icon={<Bike size={22} strokeWidth={1.8} aria-hidden="true" />}
+                title={t('deliveryDrivers.emptyTitle')}
+                body={t('deliveryDrivers.emptyBody')}
+                action={
+                  scope ? (
+                    <Button
+                      size="sm"
+                      icon={<Plus size={15} strokeWidth={2} aria-hidden="true" />}
+                      onClick={openCreate}
+                    >
+                      {t('deliveryDrivers.newDriver')}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            </Panel>
+          ) : (
+            <>
+              <div className={styles.toolbar}>
+                <SearchBox
+                  className={styles.search}
+                  value={search}
+                  onChange={setSearch}
+                  placeholder={t('deliveryDrivers.searchPlaceholder')}
+                  ariaLabel={t('deliveryDrivers.searchPlaceholder')}
+                />
+
+                <SegmentedControl
+                  size="sm"
+                  ariaLabel={t('a11y.status')}
+                  value={filter}
+                  onChange={setFilter}
+                  options={[
+                    { value: 'all', label: t('deliveryDrivers.filterAll'), count: drivers.length },
+                    {
+                      value: 'active',
+                      label: t('deliveryDrivers.filterActive'),
+                      count: activeCount,
+                    },
+                    {
+                      value: 'inactive',
+                      label: t('deliveryDrivers.filterInactive'),
+                      count: inactiveCount,
+                    },
+                  ]}
+                />
+              </div>
+
+              {filteredDrivers.length === 0 ? (
+                <Panel>
+                  <EmptyState
+                    icon={<Bike size={20} strokeWidth={1.8} aria-hidden="true" />}
+                    title={t('deliveryDrivers.noMatchesTitle')}
+                    body={t('deliveryDrivers.noMatchesBody')}
+                  />
+                </Panel>
+              ) : (
+                <Panel className={styles.tablePanel}>
+                  <DataTable
+                    columns={columns}
+                    rows={filteredDrivers}
+                    rowKey={(driver) => driver.id}
+                    caption={t('deliveryDrivers.title')}
+                    mobileCard={(driver) => (
+                      <div className={styles.mobileCard}>
+                        <div className={styles.mobileCardTop}>
+                          <div className={styles.nameCell}>
+                            <span className={styles.driverIcon} aria-hidden="true">
+                              <Bike size={15} strokeWidth={1.8} />
+                            </span>
+                            <span className={styles.driverName} dir="auto">
+                              {driver.name}
+                            </span>
+                          </div>
+                          <Badge tone={driver.isActive ? 'success' : 'neutral'} dot>
+                            {driver.isActive
+                              ? t('deliveryDrivers.statusActive')
+                              : t('deliveryDrivers.statusInactive')}
+                          </Badge>
+                        </div>
+
+                        <div className={styles.mobileMeta}>
+                          <span className={styles.metaCell} dir="ltr">
+                            <Phone size={13} strokeWidth={1.8} aria-hidden="true" />
+                            {driver.phoneNumber || t('deliveryDrivers.notProvided')}
+                          </span>
+                          <span className={styles.metaCell} dir="auto">
+                            <Hash size={13} strokeWidth={1.8} aria-hidden="true" />
+                            {driver.motorcycleNumber || t('deliveryDrivers.notProvided')}
+                          </span>
+                        </div>
+
+                        <div className={styles.mobileCardBottom}>
+                          <Switch
+                            checked={driver.isActive}
+                            disabled={togglingId !== null}
+                            label={t('deliveryDrivers.toggleActiveAria', { name: driver.name })}
+                            onChange={(next) => void handleToggleActive(driver, next)}
+                          />
+                          <IconButton
+                            label={t('deliveryDrivers.editAria', { name: driver.name })}
+                            size="sm"
+                            disabled={togglingId !== null}
+                            onClick={() => openEdit(driver)}
+                          >
+                            <Pencil size={14} strokeWidth={1.8} aria-hidden="true" />
+                          </IconButton>
+                        </div>
+                      </div>
+                    )}
+                  />
+                </Panel>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      {scope && (
+        <DeliveryDriverFormDialog
+          open={dialogOpen}
+          mode={dialogMode}
+          driver={editingDriver}
+          onClose={() => {
+            setDialogOpen(false);
+            setEditingDriver(null);
+          }}
+          onSubmit={handleSave}
+        />
+      )}
+    </div>
+  );
+}
