@@ -8,7 +8,7 @@ import { Dialog } from '../../components/ui/Dialog';
 import { Button } from '../../components/ui/Button';
 import { Badge, StatusBadge } from '../../components/ui/Primitives';
 import { Select } from '../../components/ui/Field';
-import { orderDisplayId, orderMinutesAgo, type Order } from './domain/order';
+import { searchDisplayId, orderMinutesAgo, type Order } from './domain/order';
 import {
   ORDER_STATUSES,
   canUpdateOrderStatus,
@@ -105,7 +105,7 @@ export function OrderDrawer({ order, updating, onClose, onUpdateStatus }: OrderD
         <div>
           <p className={styles.orderId}>
             <span className={styles.orderIdLabel}>{t('orders.orderId')}</span>
-            <span className="force-ltr">{orderDisplayId(order)}</span>
+            <span className="force-ltr">{searchDisplayId(order)}</span>
           </p>
           <p className={styles.orderTime}>
             <Clock3 size={12} strokeWidth={1.8} aria-hidden="true" />

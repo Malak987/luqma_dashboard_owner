@@ -13,7 +13,7 @@ import { useOrdersCubit } from './cubit/useOrdersCubit';
 import type { OrderStatusFilter, OrderTypeFilter } from './cubit/ordersCubit';
 import {
   filterOrdersBySearch,
-  storeItemId,
+  searchDisplayId,
   orderItemsCount,
   orderMinutesAgo,
   type Order,
