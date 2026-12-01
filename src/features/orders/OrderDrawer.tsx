@@ -20,12 +20,13 @@ import styles from './OrderDrawer.module.css';
 
 interface OrderDrawerProps {
   order: Order | null;
-  updating: boolean;
+  updating?: boolean;
+  previewMinutesAgo?: number;
   onClose: () => void;
-  onUpdateStatus: (id: string, status: OrderStatus) => Promise<boolean>;
+  onUpdateStatus?: (id: string, status: OrderStatus) => Promise<boolean>;
 }
 
-const TIMELINE_STEP_LABEL_KEY: Record<OrderStatus, 'orders.placed' | 'status.confirmed' | 'status.preparing' | 'status.ready' | 'status.on_the_way' | 'status.delivered'> = {
+const TIMELINE_STEP_LABEL_KEY: Record<OrderStatus, 'orders.placed' | 'status.confirmed' | 'status.preparing' | 'status.ready' | 'status.on_the_way' | 'status.delivered' | 'status.cancelled'> = {
   pending: 'orders.placed',
   confirmed: 'status.confirmed',
   preparing: 'status.preparing',
@@ -47,22 +48,23 @@ const ORDER_TYPE_TONE: Record<Order['orderType'], 'primary' | 'accent' | 'info'>
   dine_in: 'info',
 };
 
-export function OrderDrawer({ order, updating, onClose, onUpdateStatus }: OrderDrawerProps) {
+export function OrderDrawer({ order, updating = false, previewMinutesAgo, onClose, onUpdateStatus }: OrderDrawerProps) {
   const { t, locale } = useI18n();
   const [selectedStatus, setSelectedStatus] = useState<OrderStatus>('pending');
 
+  const orderId = order?.id;
+  const orderStatus = order?.status;
+
   useEffect(() => {
-    if (order) {
-      setSelectedStatus(order.status);
-    }
-  }, [order?.id, order?.status]);
+    setSelectedStatus(orderStatus ?? 'pending');
+  }, [orderId, orderStatus]);
 
   if (!order) {
     return null;
   }
 
-  const minutesAgo = orderMinutesAgo(order);
-  const createdLabel = order.createdAt
+  const minutesAgo = previewMinutesAgo ?? orderMinutesAgo(order);
+  const createdLabel = order.createdAt && Number.isFinite(Date.parse(order.createdAt))
     ? new Intl.DateTimeFormat(localeTag(locale), {
         dateStyle: 'medium',
         timeStyle: 'short',
@@ -89,7 +91,7 @@ export function OrderDrawer({ order, updating, onClose, onUpdateStatus }: OrderD
       placement="end"
       size="md"
       footer={
-        nextStatus ? (
+        onUpdateStatus && nextStatus ? (
           <Button
             size="sm"
             loading={updating}
@@ -279,7 +281,7 @@ export function OrderDrawer({ order, updating, onClose, onUpdateStatus }: OrderD
         </dl>
       </section>
 
-      {canUpdate && (
+      {onUpdateStatus && canUpdate && (
         <section className={styles.section}>
           <h3 className={styles.sectionTitle}>{t('orders.updateStatusTitle')}</h3>
           <div className={styles.statusActions}>

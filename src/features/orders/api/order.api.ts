@@ -14,7 +14,6 @@ import {
   parseOrderStatus,
   parseOrderType,
   type OrderStatus,
-  type OrderType,
 } from '../domain/orderStatus';
 import type {
   OrdersPageResult,

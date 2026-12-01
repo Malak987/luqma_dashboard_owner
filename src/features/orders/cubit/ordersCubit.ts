@@ -68,7 +68,7 @@ export interface OrdersRepository {
 
 type Listener = () => void;
 
-function scopeKey(scope: OwnerStoreScope | null): string | null {
+function scopeKey(scope: OwnerStoreScope | null | undefined): string | null {
   return scope ? `${scope.ownerId}:${scope.storeId}` : null;
 }
 
@@ -83,10 +83,10 @@ function scopeKey(scope: OwnerStoreScope | null): string | null {
 export class OrdersCubit {
   private state: OrdersState = initialOrdersState;
   private readonly listeners = new Set<Listener>();
-  private scope: OwnerStoreScope | null = null;
+  private scope: OwnerStoreScope | null | undefined;
   private requestId = 0;
   private controller: AbortController | null = null;
-  private disposed = false;
+  private scopeRevision = 0;
 
   constructor(private readonly repository: OrdersRepository) {}
 
@@ -100,9 +100,6 @@ export class OrdersCubit {
   };
 
   private emit(patch: Partial<OrdersState>): void {
-    if (this.disposed) {
-      return;
-    }
     this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) {
       listener();
@@ -111,13 +108,11 @@ export class OrdersCubit {
 
   /** Binds the verified Owner store scope; reloads when the scope changes. */
   setScope(scope: OwnerStoreScope | null): void {
-    if (scopeKey(scope) === scopeKey(this.scope)) {
+    if (this.scope !== undefined && scopeKey(scope) === scopeKey(this.scope)) {
       return;
     }
+    this.clearScope();
     this.scope = scope;
-    this.controller?.abort();
-    this.controller = null;
-    this.requestId += 1;
     void this.load();
   }
 
@@ -152,7 +147,7 @@ export class OrdersCubit {
     return this.repository
       .getOrders(scope, query, controller.signal)
       .then((result) => {
-        if (this.disposed || requestId !== this.requestId || controller.signal.aborted) {
+        if (requestId !== this.requestId || controller.signal.aborted) {
           return;
         }
         this.emit({
@@ -169,7 +164,7 @@ export class OrdersCubit {
         });
       })
       .catch((caught) => {
-        if (this.disposed || requestId !== this.requestId || controller.signal.aborted) {
+        if (requestId !== this.requestId || controller.signal.aborted) {
           return;
         }
         if (caught instanceof Error && caught.name === 'AbortError') {
@@ -232,12 +227,12 @@ export class OrdersCubit {
     if (!scope || this.state.updatingId !== null) {
       return false;
     }
-    const requestScopeKey = scopeKey(scope);
+    const scopeRevision = this.scopeRevision;
     this.emit({ updatingId: id, updateError: null });
 
     try {
       await this.repository.updateOrderStatus(scope, id, status);
-      if (this.disposed || scopeKey(this.scope) !== requestScopeKey) {
+      if (this.scopeRevision !== scopeRevision) {
         return false;
       }
       const filter = this.state.statusFilter;
@@ -255,17 +250,19 @@ export class OrdersCubit {
       });
       return true;
     } catch (caught) {
-      if (!this.disposed && scopeKey(this.scope) === requestScopeKey) {
+      if (this.scopeRevision === scopeRevision) {
         this.emit({ updatingId: null, updateError: caught });
       }
       return false;
     }
   }
 
-  dispose(): void {
-    this.disposed = true;
+  clearScope(): void {
+    this.scope = undefined;
+    this.scopeRevision += 1;
+    this.requestId += 1;
     this.controller?.abort();
     this.controller = null;
-    this.listeners.clear();
+    this.emit(initialOrdersState);
   }
 }

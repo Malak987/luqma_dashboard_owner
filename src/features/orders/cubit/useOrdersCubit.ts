@@ -23,9 +23,7 @@ export function useOrdersCubit(
     cubit.setScope(scope);
   }, [cubit, scope]);
 
-  useEffect(() => {
-    return () => cubit.dispose();
-  }, [cubit]);
+  useEffect(() => () => cubit.clearScope(), [cubit]);
 
   const state = useSyncExternalStore(cubit.subscribe, cubit.getState, cubit.getState);
 

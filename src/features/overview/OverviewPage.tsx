@@ -34,7 +34,7 @@ import {
   formatShortDate,
   localized,
 } from '../../lib/format';
-import { orderStatusMeta } from '../../lib/status';
+import { orderStatusMeta, paymentLabelKey } from '../../lib/status';
 import { Avatar, Badge, SegmentedControl, StatusBadge } from '../../components/ui/Primitives';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
@@ -421,7 +421,31 @@ export default function OverviewPage() {
       </div>
       </section>
 
-      <OrderDrawer order={selectedOrder} onClose={() => setSelectedOrder(null)} />
+      <OrderDrawer
+        order={selectedOrder && {
+          id: selectedOrder.id,
+          orderNumber: selectedOrder.id,
+          storeId: null,
+          customerName: localized(selectedOrder.customer, locale),
+          orderType: 'delivery',
+          status: selectedOrder.status,
+          lines: selectedOrder.lines.map((line) => ({
+            ...line,
+            name: localized(line.name, locale),
+          })),
+          subtotal: selectedOrder.subtotal,
+          deliveryFee: selectedOrder.deliveryFee,
+          serviceFee: selectedOrder.serviceFee,
+          discount: selectedOrder.discount,
+          total: selectedOrder.total,
+          createdAt: null,
+          address: localized(selectedOrder.address, locale),
+          notes: null,
+          paymentMethod: t(paymentLabelKey[selectedOrder.payment]),
+        }}
+        previewMinutesAgo={selectedOrder?.minutesAgo}
+        onClose={() => setSelectedOrder(null)}
+      />
     </div>
   );
 }

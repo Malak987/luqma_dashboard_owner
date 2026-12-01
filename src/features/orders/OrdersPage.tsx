@@ -1,12 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { AlertTriangle, Banknote, Eye, ReceiptText, RefreshCw, SearchX, ShoppingBag } from 'lucide-react';
 import { useI18n } from '../../i18n/context';
 import { useToast } from '../../components/feedback/ToastContext';
-import { localeTag } from '../../i18n/locale';
+import { Button } from '../../components/ui/Button';
+import { CompactStats } from '../../components/ui/CompactStats';
+import { DataTable, type Column } from '../../components/ui/DataTable';
+import { Select } from '../../components/ui/Field';
+import { IconButton } from '../../components/ui/IconButton';
+import { Pagination } from '../../components/ui/Pagination';
+import { EmptyState, PageHeader, Panel } from '../../components/ui/Panel';
+import { Avatar, Badge, SegmentedControl, StatusBadge } from '../../components/ui/Primitives';
+import { SearchBox } from '../../components/ui/SearchBox';
 import { formatCurrency, formatNumber, formatRelativeMinutes } from '../../lib/format';
 import { orderStatusMeta } from '../../lib/status';
 import { ApiError } from '../../lib/api/errors';
-import { requireOwnerStoreScope } from '../store/domain/ownership';
 import { getStoreName } from '../store/domain/store';
 import { useStore } from '../store/session/context';
 import { useOrdersCubit } from './cubit/useOrdersCubit';
@@ -20,9 +27,6 @@ import {
 } from './domain/order';
 import {
   ORDER_STATUSES,
-  canUpdateOrderStatus,
-  getNextOrderStatus,
-  getOrderTimelineProgress,
   type OrderStatus,
   type OrderType,
 } from './domain/orderStatus';
@@ -115,7 +119,7 @@ export default function OrdersPage() {
       header: t('orders.table.order'),
       render: (order) => (
         <div className={styles.orderCell}>
-          <span className={styles.orderId}>{storeItemId(order)}</span>
+          <span className={styles.orderId}>{searchDisplayId(order)}</span>
           <span className={styles.orderItems}>
             {t('common.items', { count: orderItemsCount(order) })}
           </span>
@@ -356,7 +360,7 @@ export default function OrdersPage() {
                     onClick={() => setSelectedOrderId(order.id)}
                   >
                     <span className={styles.mobileTop}>
-                      <span className={styles.orderId}>{storeItemId(order)}</span>
+                      <span className={styles.orderId}>{searchDisplayId(order)}</span>
                       <StatusBadge meta={orderStatusMeta[order.status]} />
                     </span>
                     <span className={styles.mobileMid}>
