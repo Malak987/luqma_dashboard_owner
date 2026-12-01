@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Banknote, Eye, ReceiptText, RefreshCw, SearchX, ShoppingBag } from 'lucide-react';
 import { useI18n } from '../../i18n/context';
 import { useToast } from '../../components/feedback/ToastContext';
