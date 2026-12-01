@@ -3,6 +3,7 @@ import {
   Bike,
   LayoutDashboard,
   Settings,
+  ShoppingBag,
   Tags,
   type LucideIcon,
 } from 'lucide-react';
@@ -33,6 +34,7 @@ export const navigation: NavGroup[] = [
   {
     titleKey: 'nav.section.operations',
     items: [
+      { to: '/orders', labelKey: 'orders.title', icon: ShoppingBag },
       { to: '/tables', labelKey: 'nav.tables', icon: Armchair },
       { to: '/delivery-drivers', labelKey: 'nav.deliveryDrivers', icon: Bike },
     ],

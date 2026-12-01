@@ -1,4 +1,5 @@
-import type { CustomerSegment, OrderStatus, PaymentMethod, ProductStatus, RestaurantStatus } from '../data/types';
+import type { CustomerSegment, PaymentMethod, ProductStatus, RestaurantStatus } from '../data/types';
+import type { OrderStatus } from '../features/orders/domain/orderStatus';
 import type { TranslationKey } from '../i18n/en';
 
 export type BadgeTone =
@@ -22,14 +23,24 @@ export const orderStatusMeta: Record<OrderStatus, StatusMeta> = {
     tone: 'warning',
     color: 'var(--status-pending)',
   },
+  confirmed: {
+    labelKey: 'status.confirmed',
+    tone: 'info',
+    color: 'var(--status-confirmed)',
+  },
   preparing: {
     labelKey: 'status.preparing',
-    tone: 'info',
+    tone: 'primary',
     color: 'var(--status-preparing)',
+  },
+  ready: {
+    labelKey: 'status.ready',
+    tone: 'accent',
+    color: 'var(--status-ready)',
   },
   on_the_way: {
     labelKey: 'status.on_the_way',
-    tone: 'accent',
+    tone: 'info',
     color: 'var(--status-on-the-way)',
   },
   delivered: {

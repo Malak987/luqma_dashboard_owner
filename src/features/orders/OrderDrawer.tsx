@@ -1,49 +1,83 @@
-import { Check, Clock3, CreditCard, MapPin, Printer, Store, User } from 'lucide-react';
-import type { Order } from '../../data/types';
+import { useEffect, useState } from 'react';
+import { Check, Clock3, CreditCard, MapPin, NotebookPen, User, UtensilsCrossed } from 'lucide-react';
 import { useI18n } from '../../i18n/context';
-import { formatCurrency, formatRelativeMinutes, localized } from '../../lib/format';
-import { orderStatusMeta, paymentLabelKey } from '../../lib/status';
+import { localeTag } from '../../i18n/locale';
+import { formatCurrency, formatRelativeMinutes } from '../../lib/format';
+import { orderStatusMeta } from '../../lib/status';
 import { Dialog } from '../../components/ui/Dialog';
 import { Button } from '../../components/ui/Button';
-import { StatusBadge } from '../../components/ui/Primitives';
-import { useToast } from '../../components/feedback/ToastContext';
+import { Badge, StatusBadge } from '../../components/ui/Primitives';
+import { Select } from '../../components/ui/Field';
+import { orderDisplayId, orderMinutesAgo, type Order } from './domain/order';
+import {
+  ORDER_STATUSES,
+  canUpdateOrderStatus,
+  getNextOrderStatus,
+  getOrderTimelineProgress,
+  type OrderStatus,
+} from './domain/orderStatus';
 import styles from './OrderDrawer.module.css';
 
 interface OrderDrawerProps {
   order: Order | null;
+  updating: boolean;
   onClose: () => void;
+  onUpdateStatus: (id: string, status: OrderStatus) => Promise<boolean>;
 }
 
-export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
+const TIMELINE_STEP_LABEL_KEY: Record<OrderStatus, 'orders.placed' | 'status.confirmed' | 'status.preparing' | 'status.ready' | 'status.on_the_way' | 'status.delivered'> = {
+  pending: 'orders.placed',
+  confirmed: 'status.confirmed',
+  preparing: 'status.preparing',
+  ready: 'status.ready',
+  on_the_way: 'status.on_the_way',
+  delivered: 'status.delivered',
+  cancelled: 'status.cancelled',
+};
+
+const ORDER_TYPE_LABEL_KEY: Record<Order['orderType'], 'orders.typeDelivery' | 'orders.typePickup' | 'orders.typeDineIn'> = {
+  delivery: 'orders.typeDelivery',
+  pickup: 'orders.typePickup',
+  dine_in: 'orders.typeDineIn',
+};
+
+const ORDER_TYPE_TONE: Record<Order['orderType'], 'primary' | 'accent' | 'info'> = {
+  delivery: 'primary',
+  pickup: 'accent',
+  dine_in: 'info',
+};
+
+export function OrderDrawer({ order, updating, onClose, onUpdateStatus }: OrderDrawerProps) {
   const { t, locale } = useI18n();
-  const { toast } = useToast();
+  const [selectedStatus, setSelectedStatus] = useState<OrderStatus>('pending');
+
+  useEffect(() => {
+    if (order) {
+      setSelectedStatus(order.status);
+    }
+  }, [order?.id, order?.status]);
 
   if (!order) {
     return null;
   }
 
-  const completedSteps: Record<Order['status'], number> = {
-    pending: 1,
-    preparing: 3,
-    on_the_way: 4,
-    delivered: 5,
-    cancelled: 2,
-  };
-  const completed = completedSteps[order.status];
+  const minutesAgo = orderMinutesAgo(order);
+  const createdLabel = order.createdAt
+    ? new Intl.DateTimeFormat(localeTag(locale), {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }).format(new Date(order.createdAt))
+    : null;
+  const nextStatus = getNextOrderStatus(order.status, order.orderType);
+  const canUpdate = canUpdateOrderStatus(order.status);
+  const completed = getOrderTimelineProgress(order.status, order.orderType);
 
   const steps =
     order.status === 'cancelled'
-      ? [
-          { key: 'orders.placed' as const },
-          { key: 'orders.cancelled' as const, danger: true },
-        ]
-      : [
-          { key: 'orders.placed' as const },
-          { key: 'orders.confirmed' as const },
-          { key: 'orders.preparing' as const },
-          { key: 'orders.onTheWay' as const },
-          { key: 'orders.delivered' as const },
-        ];
+      ? (['pending', 'cancelled'] as const)
+      : order.orderType === 'delivery'
+        ? (['pending', 'confirmed', 'preparing', 'ready', 'on_the_way', 'delivered'] as const)
+        : (['pending', 'confirmed', 'preparing', 'ready', 'delivered'] as const);
 
   return (
     <Dialog
@@ -55,37 +89,40 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
       placement="end"
       size="md"
       footer={
-        <>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Printer size={14} strokeWidth={1.8} aria-hidden="true" />}
-            onClick={() => toast(t('orders.printToast'))}
-          >
-            {t('orders.printReceipt')}
-          </Button>
+        nextStatus ? (
           <Button
             size="sm"
+            loading={updating}
             icon={<Check size={14} strokeWidth={2} aria-hidden="true" />}
-            onClick={() => toast(t('orders.advanceToast'), 'success')}
+            onClick={() => void onUpdateStatus(order.id, nextStatus)}
           >
-            {t('orders.advanceStatus')}
+            {t('orders.advanceTo', { status: t(orderStatusMeta[nextStatus].labelKey) })}
           </Button>
-        </>
+        ) : undefined
       }
     >
       <div className={styles.orderHead}>
         <div>
           <p className={styles.orderId}>
             <span className={styles.orderIdLabel}>{t('orders.orderId')}</span>
-            <span className="force-ltr">{order.id}</span>
+            <span className="force-ltr">{orderDisplayId(order)}</span>
           </p>
           <p className={styles.orderTime}>
             <Clock3 size={12} strokeWidth={1.8} aria-hidden="true" />
-            {formatRelativeMinutes(order.minutesAgo, locale)}
+            {minutesAgo !== null
+              ? formatRelativeMinutes(minutesAgo, locale)
+              : (createdLabel ?? '—')}
           </p>
+          {createdLabel && minutesAgo !== null && (
+            <p className={styles.orderTime}>{createdLabel}</p>
+          )}
         </div>
-        <StatusBadge meta={orderStatusMeta[order.status]} />
+        <div className={styles.headBadges}>
+          <Badge tone={ORDER_TYPE_TONE[order.orderType]}>
+            {t(ORDER_TYPE_LABEL_KEY[order.orderType])}
+          </Badge>
+          <StatusBadge meta={orderStatusMeta[order.status]} />
+        </div>
       </div>
 
       <div className={styles.parties}>
@@ -95,16 +132,20 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
           </span>
           <span>
             <span className={styles.partyLabel}>{t('orders.customerDetails')}</span>
-            <span className={styles.partyName}>{localized(order.customer, locale)}</span>
+            <span className={styles.partyName}>
+              {order.customerName || t('orders.unknownCustomer')}
+            </span>
           </span>
         </div>
         <div className={styles.party}>
           <span className={styles.partyIcon} aria-hidden="true">
-            <Store size={15} strokeWidth={1.8} />
+            <UtensilsCrossed size={15} strokeWidth={1.8} />
           </span>
           <span>
-            <span className={styles.partyLabel}>{t('orders.table.restaurant')}</span>
-            <span className={styles.partyName}>{localized(order.restaurant, locale)}</span>
+            <span className={styles.partyLabel}>{t('orders.orderType')}</span>
+            <span className={styles.partyName}>
+              {t(ORDER_TYPE_LABEL_KEY[order.orderType])}
+            </span>
           </span>
         </div>
       </div>
@@ -115,13 +156,9 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
           {steps.map((step, index) => {
             const done = index < completed;
             const isLast = index === steps.length - 1;
-            const timeMinutes =
-              completed <= 1
-                ? order.minutesAgo
-                : Math.max(0, Math.round(order.minutesAgo - (index / (completed - 1)) * order.minutesAgo));
             return (
               <li
-                key={step.key}
+                key={step}
                 className={styles.timelineItem}
                 data-done={done || undefined}
                 data-current={index === completed - 1 || undefined}
@@ -135,11 +172,11 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                 </span>
                 {!isLast && <span className={styles.timelineLine} aria-hidden="true" />}
                 <span className={styles.timelineCopy}>
-                  <span className={styles.timelineLabel}>{t(step.key)}</span>
-                  {done && (
-                    <span className={styles.timelineTime}>
-                      {formatRelativeMinutes(timeMinutes, locale)}
-                    </span>
+                  <span className={styles.timelineLabel}>
+                    {t(TIMELINE_STEP_LABEL_KEY[step])}
+                  </span>
+                  {index === 0 && createdLabel && (
+                    <span className={styles.timelineTime}>{createdLabel}</span>
                   )}
                 </span>
               </li>
@@ -148,57 +185,88 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
         </ol>
       </section>
 
-      <section className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t('orders.itemsLabel')}</h3>
-        <ul className={styles.itemList}>
-          {order.lines.map((line) => (
-            <li className={styles.item} key={`${line.name.en}-${line.unitPrice}`}>
-              <span className={styles.itemQty}>{line.quantity}×</span>
-              <span className={styles.itemName}>{localized(line.name, locale)}</span>
-              <span className={styles.itemPrice}>
-                {formatCurrency(line.quantity * line.unitPrice, locale)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {order.lines.length > 0 && (
+        <section className={styles.section}>
+          <h3 className={styles.sectionTitle}>{t('orders.itemsLabel')}</h3>
+          <ul className={styles.itemList}>
+            {order.lines.map((line, index) => (
+              <li className={styles.item} key={`${line.name}-${index}`}>
+                <span className={styles.itemQty}>{line.quantity}×</span>
+                <span className={styles.itemName} dir="auto">
+                  {line.name || '—'}
+                </span>
+                <span className={styles.itemPrice}>
+                  {formatCurrency(line.quantity * line.unitPrice, locale)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-      <section className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t('orders.customerDetails')}</h3>
-        <div className={styles.detailsGrid}>
-          <div className={styles.detailRow}>
-            <MapPin size={14} strokeWidth={1.8} aria-hidden="true" />
-            <span>
-              <span className={styles.detailLabel}>{t('orders.deliveryAddress')}</span>
-              <span className={styles.detailValue}>{localized(order.address, locale)}</span>
-            </span>
+      {(order.address || order.paymentMethod || order.notes) && (
+        <section className={styles.section}>
+          <h3 className={styles.sectionTitle}>{t('orders.customerDetails')}</h3>
+          <div className={styles.detailsGrid}>
+            {order.address && (
+              <div className={styles.detailRow}>
+                <MapPin size={14} strokeWidth={1.8} aria-hidden="true" />
+                <span>
+                  <span className={styles.detailLabel}>{t('orders.deliveryAddress')}</span>
+                  <span className={styles.detailValue} dir="auto">
+                    {order.address}
+                  </span>
+                </span>
+              </div>
+            )}
+            {order.paymentMethod && (
+              <div className={styles.detailRow}>
+                <CreditCard size={14} strokeWidth={1.8} aria-hidden="true" />
+                <span>
+                  <span className={styles.detailLabel}>{t('orders.paymentMethod')}</span>
+                  <span className={styles.detailValue} dir="auto">
+                    {order.paymentMethod}
+                  </span>
+                </span>
+              </div>
+            )}
+            {order.notes && (
+              <div className={styles.detailRow}>
+                <NotebookPen size={14} strokeWidth={1.8} aria-hidden="true" />
+                <span>
+                  <span className={styles.detailLabel}>{t('orders.notes')}</span>
+                  <span className={styles.detailValue} dir="auto">
+                    {order.notes}
+                  </span>
+                </span>
+              </div>
+            )}
           </div>
-          <div className={styles.detailRow}>
-            <CreditCard size={14} strokeWidth={1.8} aria-hidden="true" />
-            <span>
-              <span className={styles.detailLabel}>{t('orders.paymentMethod')}</span>
-              <span className={styles.detailValue}>{t(paymentLabelKey[order.payment])}</span>
-            </span>
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       <section className={styles.summary}>
         <h3 className={styles.sectionTitle}>{t('orders.summary')}</h3>
         <dl className={styles.summaryList}>
-          <div>
-            <dt>{t('orders.subtotal')}</dt>
-            <dd>{formatCurrency(order.subtotal, locale)}</dd>
-          </div>
-          <div>
-            <dt>{t('orders.deliveryFee')}</dt>
-            <dd>{formatCurrency(order.deliveryFee, locale)}</dd>
-          </div>
-          <div>
-            <dt>{t('orders.serviceFee')}</dt>
-            <dd>{formatCurrency(order.serviceFee, locale)}</dd>
-          </div>
-          {order.discount > 0 && (
+          {order.subtotal !== null && (
+            <div>
+              <dt>{t('orders.subtotal')}</dt>
+              <dd>{formatCurrency(order.subtotal, locale)}</dd>
+            </div>
+          )}
+          {order.deliveryFee !== null && (
+            <div>
+              <dt>{t('orders.deliveryFee')}</dt>
+              <dd>{formatCurrency(order.deliveryFee, locale)}</dd>
+            </div>
+          )}
+          {order.serviceFee !== null && (
+            <div>
+              <dt>{t('orders.serviceFee')}</dt>
+              <dd>{formatCurrency(order.serviceFee, locale)}</dd>
+            </div>
+          )}
+          {order.discount !== null && order.discount > 0 && (
             <div className={styles.discount}>
               <dt>{t('orders.discount')}</dt>
               <dd>−{formatCurrency(order.discount, locale)}</dd>
@@ -210,6 +278,35 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
           </div>
         </dl>
       </section>
+
+      {canUpdate && (
+        <section className={styles.section}>
+          <h3 className={styles.sectionTitle}>{t('orders.updateStatusTitle')}</h3>
+          <div className={styles.statusActions}>
+            <Select
+              label={t('orders.updateStatusLabel')}
+              hideLabel
+              value={selectedStatus}
+              disabled={updating}
+              onChange={(event) => setSelectedStatus(event.target.value as OrderStatus)}
+              options={ORDER_STATUSES.map((status) => ({
+                value: status,
+                label: t(orderStatusMeta[status].labelKey),
+              }))}
+              containerClassName={styles.statusSelect}
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={updating}
+              disabled={selectedStatus === order.status}
+              onClick={() => void onUpdateStatus(order.id, selectedStatus)}
+            >
+              {t('orders.applyStatus')}
+            </Button>
+          </div>
+        </section>
+      )}
     </Dialog>
   );
 }

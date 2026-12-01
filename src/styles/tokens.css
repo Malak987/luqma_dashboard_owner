@@ -40,7 +40,9 @@
   --neutral-soft: #f1ebe1;
 
   --status-pending: #b07d3f;
+  --status-confirmed: #3f7d8a;
   --status-preparing: #5b7c99;
+  --status-ready: #7a8c4f;
   --status-on-the-way: #8a6b9a;
   --status-delivered: #3f7d5a;
   --status-cancelled: #a23a3a;
@@ -151,7 +153,9 @@ html[data-theme='dark'] {
   --neutral-soft: #2e2b29;
 
   --status-pending: #d9a45e;
+  --status-confirmed: #7db5c2;
   --status-preparing: #8fb0c8;
+  --status-ready: #b5c47d;
   --status-on-the-way: #bfa0cc;
   --status-delivered: #7db595;
   --status-cancelled: #d98b86;
