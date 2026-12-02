@@ -161,11 +161,21 @@ function parseOrderLines(record: Record<string, unknown>): OrderLine[] {
     const name =
       firstString(line, ['name', 'nameEn', 'nameAr', 'menuItemName', 'itemName']) ?? '';
     const quantity = firstNumber(line, ['quantity', 'qty']) ?? 1;
-    const unitPrice = firstNumber(line, ['unitPrice', 'price', 'unitPrice']) ?? 0;
+    const unitPrice = firstNumber(line, ['unitPrice', 'price']);
     lines.push({
       name,
       quantity: Number.isInteger(quantity) && quantity > 0 ? quantity : 1,
-      unitPrice: unitPrice >= 0 ? unitPrice : 0,
+      unitPrice: unitPrice !== null && unitPrice >= 0 ? unitPrice : null,
+      optionId: firstString(line, ['menuItemOptionId']),
+      addons: Array.isArray(line.addons) ? line.addons.flatMap((rawAddon) => {
+        const addon = asRecord(rawAddon);
+        const price = addon && firstNumber(addon, ['price']);
+        return addon && price !== null ? [{
+          nameAr: firstString(addon, ['nameAr']) ?? '',
+          nameEn: firstString(addon, ['nameEn']) ?? '',
+          price,
+        }] : [];
+      }) : [],
     });
   }
   return lines;
@@ -217,7 +227,8 @@ export function mapOrder(value: unknown, scope?: OwnerStoreScope | null): Order 
     throw invalidOrderResponse('Order entry has an unknown status.');
   }
 
-  const orderType = parseOrderType(record.orderType) ?? 'delivery';
+  const orderType = parseOrderType(record.orderType);
+  if (!orderType) throw invalidOrderResponse('Unknown order type.');
   const subtotal = firstNumber(record, ['subtotal', 'subTotal', 'itemsTotal']);
   const total = firstNumber(record, ['total', 'grandTotal', 'totalAmount', 'amount', 'totalPrice']) ?? subtotal ?? 0;
 
@@ -226,6 +237,10 @@ export function mapOrder(value: unknown, scope?: OwnerStoreScope | null): Order 
     orderNumber: firstString(record, ['orderNumber', 'orderNo', 'number']),
     storeId: isUuid(record.storeId) ? record.storeId.trim() : null,
     customerName: parseCustomerName(record),
+    userId: firstString(record, ['userId']),
+    tableId: isUuid(record.tableId) ? record.tableId : null,
+    tableName: firstString(record, ['tableName']),
+    commissionAmount: firstNumber(record, ['commissionAmount']),
     orderType,
     status,
     lines: parseOrderLines(record),
@@ -342,16 +357,16 @@ export async function updateOrderStatus(
   id: string,
   status: OrderStatus,
   signal?: AbortSignal,
-): Promise<void> {
-  requireOwnerStoreScope(scope);
+): Promise<Order> {
+  const verifiedScope = requireOwnerStoreScope(scope);
   const verifiedId = requireOrderId(id);
-  const body = serializeUpdateOrderStatusRequest(status);
   const response = await apiRequest<unknown>(`/api/Order/UpdateStatus/${verifiedId}`, {
-    method: 'PUT',
-    body,
-    signal,
+    method: 'PUT', body: serializeUpdateOrderStatusRequest(status), signal,
   });
-  if (isApiEnvelope(response) && response.isSucceeded === false) {
+  if (!isApiEnvelope(response) || !response.isSucceeded) {
     throw new ApiError('business', 'Order status update failed.');
   }
+  const updated = mapOrder(response.data, verifiedScope);
+  if (updated.status !== status || !sameUuid(updated.id, verifiedId)) throw invalidOrderResponse('Order identity changed.');
+  return updated;
 }

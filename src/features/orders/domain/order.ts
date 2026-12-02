@@ -4,7 +4,9 @@ import type { OrderStatus, OrderType } from './orderStatus';
 export interface OrderLine {
   name: string;
   quantity: number;
-  unitPrice: number;
+  unitPrice: number | null;
+  addons?: { nameAr: string; nameEn: string; price: number }[];
+  optionId?: string | null;
 }
 
 /**
@@ -17,6 +19,10 @@ export interface Order {
   orderNumber: string | null;
   storeId: string | null;
   customerName: string;
+  userId?: string | null;
+  tableId?: string | null;
+  tableName?: string | null;
+  commissionAmount?: number | null;
   orderType: OrderType;
   status: OrderStatus;
   lines: OrderLine[];
@@ -80,4 +86,13 @@ export function filterOrdersBySearch(orders: Order[], search: string): Order[] {
     return orders;
   }
   return orders.filter((order) => orderMatchesSearch(order, search));
+}
+
+/** Stable newest-first ordering within the server page. Undated orders remain last. */
+export function sortOrdersNewestFirst(orders: Order[]): Order[] {
+  const timestamp = (order: Order) => {
+    const value = Date.parse(order.createdAt ?? '');
+    return Number.isFinite(value) ? value : -Infinity;
+  };
+  return [...orders].sort((a, b) => timestamp(b) - timestamp(a));
 }

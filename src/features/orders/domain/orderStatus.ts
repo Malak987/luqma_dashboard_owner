@@ -1,19 +1,4 @@
-/**
- * Order status / type domain model.
- *
- * The deployed Swagger publishes only the integer enums
- * (`OrderStatus` 0–6, `OrderType` 0–2) with no member names, and the
- * inspected backend source predates the Order feature. The names below
- * follow the conventional restaurant order lifecycle and are the single
- * place to correct if the backend enum names differ:
- *
- *   OrderStatus: 0 Pending, 1 Confirmed, 2 Preparing, 3 Ready,
- *                4 OnTheWay, 5 Delivered, 6 Cancelled
- *   OrderType:   0 Delivery, 1 Pickup, 2 DineIn
- *
- * The API parser also accepts string member names defensively, so a
- * backend that serializes names instead of integers still maps correctly.
- */
+/** Order enum values verified by the supplied Owner API contract (2026-12-02). */
 
 export type OrderStatus =
   | 'pending'
@@ -69,15 +54,15 @@ const INT_TO_STATUS: Record<number, OrderStatus> = {
 };
 
 const TYPE_TO_INT: Record<OrderType, number> = {
-  delivery: 0,
-  pickup: 1,
-  dine_in: 2,
+  pickup: 0,
+  dine_in: 1,
+  delivery: 2,
 };
 
 const INT_TO_TYPE: Record<number, OrderType> = {
-  0: 'delivery',
-  1: 'pickup',
-  2: 'dine_in',
+  0: 'pickup',
+  1: 'dine_in',
+  2: 'delivery',
 };
 
 const STATUS_NAME_TO_STATUS: Record<string, OrderStatus> = {
@@ -211,4 +196,13 @@ export function adaptMockOrderStatus(value: string): OrderStatus {
     default:
       return 'pending';
   }
+}
+
+export function allowedOwnerStatuses(status: OrderStatus, type: OrderType): OrderStatus[] {
+  if (isTerminalOrderStatus(status)) return [];
+  const current = ORDER_STATUS_FLOW.indexOf(status);
+  return ORDER_STATUSES.filter((candidate) =>
+    (candidate === 'cancelled' && status === 'pending') ||
+    (ORDER_STATUS_FLOW.indexOf(candidate) > current && (type === 'delivery' || candidate !== 'on_the_way')),
+  );
 }

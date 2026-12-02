@@ -1,7 +1,7 @@
 import { ApiError } from '../../../lib/api/errors';
 import type { OwnerStoreScope } from '../../store/domain/ownership';
-import type { Order } from '../domain/order';
-import type { OrderStatus, OrderType } from '../domain/orderStatus';
+import { sortOrdersNewestFirst, type Order } from '../domain/order';
+import { allowedOwnerStatuses, type OrderStatus, type OrderType } from '../domain/orderStatus';
 import type { OrdersPageResult, OrdersQuery } from '../api/order.types';
 
 export const ORDERS_DEFAULT_PAGE_SIZE = 10;
@@ -26,7 +26,9 @@ export interface OrdersState {
   error: unknown;
   updatingId: string | null;
   updateError: unknown;
+  tableSyncError: unknown;
   lastLoadedAt: number | null;
+  refreshError: unknown;
 }
 
 export const initialOrdersState: OrdersState = {
@@ -44,7 +46,9 @@ export const initialOrdersState: OrdersState = {
   error: null,
   updatingId: null,
   updateError: null,
+  tableSyncError: null,
   lastLoadedAt: null,
+  refreshError: null,
 };
 
 /**
@@ -58,12 +62,13 @@ export interface OrdersRepository {
     query: OrdersQuery,
     signal?: AbortSignal,
   ): Promise<OrdersPageResult>;
+  deactivateTable?: (scope: OwnerStoreScope, tableId: string) => Promise<void>;
   updateOrderStatus(
     scope: OwnerStoreScope | null | undefined,
     id: string,
     status: OrderStatus,
     signal?: AbortSignal,
-  ): Promise<void>;
+  ): Promise<Order | void>;
 }
 
 type Listener = () => void;
@@ -116,7 +121,11 @@ export class OrdersCubit {
     void this.load();
   }
 
-  load(): Promise<void> {
+  load(silent = false): Promise<void> {
+    if (this.state.updatingId !== null) return Promise.resolve();
+    if (silent && (this.controller !== null || this.state.updatingId !== null)) {
+      return Promise.resolve();
+    }
     const scope = this.scope;
     if (!scope) {
       this.emit({
@@ -142,7 +151,7 @@ export class OrdersCubit {
       ...(this.state.orderTypeFilter !== 'all' ? { orderType: this.state.orderTypeFilter } : {}),
     };
 
-    this.emit({ status: 'loading', error: null });
+    if (!silent) this.emit({ status: 'loading', error: null });
 
     return this.repository
       .getOrders(scope, query, controller.signal)
@@ -152,7 +161,10 @@ export class OrdersCubit {
         }
         this.emit({
           status: 'success',
-          orders: result.orders,
+          orders: sortOrdersNewestFirst(result.orders).map((order) => {
+            const previous = this.state.orders.find((item) => item.id === order.id);
+            return previous && JSON.stringify(previous) === JSON.stringify(order) ? previous : order;
+          }),
           pageNumber: result.pageNumber,
           pageSize: result.pageSize,
           totalCount: result.totalCount,
@@ -161,6 +173,7 @@ export class OrdersCubit {
           hasPreviousPage: result.hasPreviousPage,
           error: null,
           lastLoadedAt: Date.now(),
+          refreshError: null,
         });
       })
       .catch((caught) => {
@@ -170,8 +183,20 @@ export class OrdersCubit {
         if (caught instanceof Error && caught.name === 'AbortError') {
           return;
         }
-        this.emit({ status: 'error', orders: [], error: caught });
+        if (silent) {
+          this.emit({ refreshError: caught });
+        } else {
+          this.emit({ status: 'error', orders: [], error: caught });
+        }
+      })
+      .finally(() => {
+        if (this.controller === controller) this.controller = null;
       });
+  }
+
+  silentRefresh(): Promise<void> {
+    if (this.state.status !== 'success') return Promise.resolve();
+    return this.load(true);
   }
 
   refresh(): Promise<void> {
@@ -227,27 +252,40 @@ export class OrdersCubit {
     if (!scope || this.state.updatingId !== null) {
       return false;
     }
+    const current = this.state.orders.find((order) => order.id === id);
+    if (!current || !allowedOwnerStatuses(current.status, current.orderType).includes(status)) return false;
+    this.controller?.abort();
+    this.controller = null;
+    this.requestId += 1;
     const scopeRevision = this.scopeRevision;
     this.emit({ updatingId: id, updateError: null });
 
     try {
-      await this.repository.updateOrderStatus(scope, id, status);
+      const updated = await this.repository.updateOrderStatus(scope, id, status);
       if (this.scopeRevision !== scopeRevision) {
         return false;
       }
       const filter = this.state.statusFilter;
       const removed = filter !== 'all' && filter !== status;
       const orders = this.state.orders
-        .map((order) => (order.id === id ? { ...order, status } : order))
+        .map((order) => (order.id === id ? updated ?? { ...order, status } : order))
         .filter((order) => !(removed && order.id === id));
       this.emit({
         orders,
         totalCount: removed
           ? Math.max(0, this.state.totalCount - 1)
           : this.state.totalCount,
-        updatingId: null,
         updateError: null,
       });
+      if (current.status === 'pending' && status !== 'cancelled' && current.tableId) {
+        try {
+          if (!this.repository.deactivateTable) throw new Error('Table synchronization unavailable.');
+          await this.repository.deactivateTable(scope, current.tableId);
+        } catch (error) {
+          if (this.scopeRevision === scopeRevision) this.emit({ tableSyncError: error });
+        }
+      }
+      if (this.scopeRevision === scopeRevision) this.emit({ updatingId: null });
       return true;
     } catch (caught) {
       if (this.scopeRevision === scopeRevision) {

@@ -4,6 +4,8 @@ import { ToastContext } from '../components/feedback/ToastContext';
 import { OrdersCubit, initialOrdersState } from '../features/orders/cubit/ordersCubit';
 import { useOrdersCubit } from '../features/orders/cubit/useOrdersCubit';
 import type { Order } from '../features/orders/domain/order';
+import { sortOrdersNewestFirst } from '../features/orders/domain/order';
+import { parseOrderType, orderTypeToInt, allowedOwnerStatuses } from '../features/orders/domain/orderStatus';
 import OrdersPage from '../features/orders/OrdersPage';
 import { createVerifiedOwnerStoreScope } from '../features/store/domain/ownership';
 import { StoreContext } from '../features/store/session/context';
@@ -87,4 +89,85 @@ it('loads orders after effect cleanup and setup with the same store scope', asyn
     status: 'success',
     orders: [order],
   }));
+});
+
+it('refreshes silently, preserves existing data on failure and deduplicates overlapping refreshes', async () => {
+  const scope = createVerifiedOwnerStoreScope({
+    storeId: '11af08ba-0a33-485c-8c37-2bf190c6ad03',
+    ownerId: 'b7e4c1a9-2d6f-4b8e-9a30-6c5f1d3e7b44',
+  }, 'b7e4c1a9-2d6f-4b8e-9a30-6c5f1d3e7b44');
+  const getOrders = vi.fn().mockResolvedValue(result);
+  const cubit = new OrdersCubit({ getOrders, updateOrderStatus: vi.fn() });
+  cubit.setScope(scope);
+  await vi.waitFor(() => expect(cubit.getState().status).toBe('success'));
+  const before = cubit.getState().orders;
+  let rejectRefresh!: (error: Error) => void;
+  getOrders.mockImplementationOnce(() => new Promise((_, reject) => { rejectRefresh = reject; }));
+  const refresh = cubit.silentRefresh();
+  await cubit.silentRefresh();
+  expect(getOrders).toHaveBeenCalledTimes(2);
+  expect(cubit.getState().status).toBe('success');
+  expect(cubit.getState().orders).toBe(before);
+  rejectRefresh(new Error('offline'));
+  await refresh;
+  expect(cubit.getState().orders).toBe(before);
+  expect(cubit.getState().refreshError).toBeInstanceOf(Error);
+  cubit.clearScope();
+});
+
+it('confirms before deactivating the table, and prevents backward status changes', async () => {
+  const ownerId = 'b7e4c1a9-2d6f-4b8e-9a30-6c5f1d3e7b44';
+  const scope = createVerifiedOwnerStoreScope({
+    storeId: '11af08ba-0a33-485c-8c37-2bf190c6ad03', ownerId,
+  }, ownerId);
+  const tableId = '11af08ba-0a33-485c-8c37-2bf190c6ad04';
+  const updateOrderStatus = vi.fn().mockResolvedValue({ ...order, tableId, status: 'confirmed' });
+  const deactivateTable = vi.fn().mockResolvedValue(undefined);
+  const cubit = new OrdersCubit({
+    getOrders: vi.fn().mockResolvedValue({ ...result, orders: [{ ...order, tableId }] }),
+    updateOrderStatus, deactivateTable,
+  });
+  cubit.setScope(scope);
+  await vi.waitFor(() => expect(cubit.getState().status).toBe('success'));
+  expect(await cubit.updateStatus(order.id, 'confirmed')).toBe(true);
+  expect(deactivateTable).toHaveBeenCalledWith(scope, tableId);
+  expect(updateOrderStatus.mock.invocationCallOrder[0]).toBeLessThan(deactivateTable.mock.invocationCallOrder[0]);
+  expect(await cubit.updateStatus(order.id, 'pending')).toBe(false);
+  expect(await cubit.updateStatus(order.id, 'cancelled')).toBe(false);
+  expect(updateOrderStatus).toHaveBeenCalledTimes(1);
+});
+
+it('does not deactivate a table when confirmation fails', async () => {
+  const ownerId = 'b7e4c1a9-2d6f-4b8e-9a30-6c5f1d3e7b44';
+  const scope = createVerifiedOwnerStoreScope({
+    storeId: '11af08ba-0a33-485c-8c37-2bf190c6ad03', ownerId,
+  }, ownerId);
+  const deactivateTable = vi.fn();
+  const cubit = new OrdersCubit({
+    getOrders: vi.fn().mockResolvedValue({ ...result, orders: [{ ...order, tableId: 'table' }] }),
+    updateOrderStatus: vi.fn().mockRejectedValue(new Error('rejected')), deactivateTable,
+  });
+  cubit.setScope(scope);
+  await vi.waitFor(() => expect(cubit.getState().status).toBe('success'));
+  expect(await cubit.updateStatus(order.id, 'confirmed')).toBe(false);
+  expect(deactivateTable).not.toHaveBeenCalled();
+});
+
+it('sorts newest first with undated orders last, without mutating the input', () => {
+  const older = { ...order, id: 'old', createdAt: '2026-12-01T10:00:00Z' };
+  const newer = { ...order, id: 'new', createdAt: '2026-12-02T10:00:00Z' };
+  const input = [order, older, newer];
+  expect(sortOrdersNewestFirst(input).map((item) => item.id)).toEqual(['new', 'old', order.id]);
+  expect(input[0]).toBe(order);
+});
+
+it('uses the verified backend order types and restricts Owner actions', () => {
+  expect(parseOrderType(0)).toBe('pickup');
+  expect(parseOrderType(1)).toBe('dine_in');
+  expect(parseOrderType(2)).toBe('delivery');
+  expect(orderTypeToInt('delivery')).toBe(2);
+  expect(allowedOwnerStatuses('confirmed', 'delivery')).not.toContain('pending');
+  expect(allowedOwnerStatuses('confirmed', 'delivery')).not.toContain('cancelled');
+  expect(allowedOwnerStatuses('ready', 'pickup')).not.toContain('on_the_way');
+  expect(allowedOwnerStatuses('delivered', 'delivery')).toEqual([]);
 });

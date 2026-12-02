@@ -1,6 +1,21 @@
 import type { Dictionary } from './en';
 
 export const ar: Dictionary = {
+  'orders.invoice': 'الفاتورة',
+  'orders.print': 'طباعة الطلب',
+  'orders.printInvoice': 'طباعة الفاتورة',
+  'orders.missingLocation': 'إحداثيات العميل غير متاحة. لا يمكن إنشاء QR للموقع.',
+  'orders.missingCustomer': 'اسم العميل والهاتف والعنوان التفصيلي وبيانات الدفع غير متاحة في رد API الطلبات الحالي.',
+  'orders.driverGap': 'إسناد السائق وتحديد توفره غير مدعومين في API الحالي.',
+  'orders.tableSyncError': 'تم تأكيد الطلب، لكن تعطل إيقاف الترابيزة. راجعها في إدارة الترابيزات.',
+  'orders.refreshError': 'تعذر التحديث التلقائي. قد تكون البيانات المعروضة قديمة.',
+  'orders.unknownPrice': 'السعر غير متاح',
+  'orders.table': 'الترابيزة',
+  'orders.commission': 'العمولة',
+  'orders.statusPolicy': 'بعد التأكيد، يتاح الانتقال للحالات التالية فقط.',
+  'orders.timelineNote': 'التسلسل يعكس الحالة الحالية. سجل الانتقالات غير متاح من API.',
+  'orders.addons': 'الإضافات',
+  'orders.option': 'معرّف الخيار',
   'app.name': 'لقمة',
   'app.documentTitle': 'لوحة لقمة',
   'app.tagline': 'إدارة مطعمك… بطعم مميز.',

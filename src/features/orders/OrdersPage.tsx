@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Banknote, Eye, ReceiptText, RefreshCw, SearchX, ShoppingBag } from 'lucide-react';
+import { AlertTriangle, Banknote, Eye, Printer, Receipt, ReceiptText, RefreshCw, SearchX, ShoppingBag } from 'lucide-react';
 import { useI18n } from '../../i18n/context';
 import { useToast } from '../../components/feedback/ToastContext';
 import { Button } from '../../components/ui/Button';
@@ -30,6 +30,8 @@ import {
   type OrderStatus,
   type OrderType,
 } from './domain/orderStatus';
+import { OrderInvoice, OrderReceipt } from './OrderInvoice';
+import { printOrderElement } from './printOrder';
 import { OrderDrawer } from './OrderDrawer';
 import styles from './OrdersPage.module.css';
 
@@ -68,11 +70,12 @@ export default function OrdersPage() {
   const { scope, store } = useStore();
   const { state, cubit } = useOrdersCubit(scope);
 
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [openedOrder, setOpenedOrder] = useState<Order | null>(null);
+  const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
 
   const selectedOrder = useMemo(
-    () => state.orders.find((order) => order.id === selectedOrderId) ?? null,
-    [selectedOrderId, state.orders],
+    () => state.orders.find((order) => order.id === openedOrder?.id) ?? openedOrder,
+    [openedOrder, state.orders],
   );
 
   const visibleOrders = useMemo(
@@ -185,16 +188,24 @@ export default function OrdersPage() {
       header: '',
       align: 'end',
       render: (order) => (
+        <span style={{ display: 'flex', gap: 8 }}>
+        <IconButton label={t('orders.invoice')} onClick={(event) => { event.stopPropagation(); setInvoiceOrder(order); }}><Receipt size={16} /></IconButton>
+        <IconButton label={t('orders.print')} onClick={(event) => {
+          event.stopPropagation();
+          const receipt = document.getElementById('receipt-' + order.id);
+          if (receipt) printOrderElement(receipt);
+        }}><Printer size={16} /></IconButton>
+        <span hidden id={'receipt-' + order.id}><OrderReceipt order={order} /></span>
         <IconButton
           label={t('orders.table.view')}
           size="sm"
           onClick={(event) => {
             event.stopPropagation();
-            setSelectedOrderId(order.id);
+            setOpenedOrder(order);
           }}
         >
           <Eye size={14} strokeWidth={1.8} aria-hidden="true" />
-        </IconButton>
+        </IconButton></span>
       ),
     },
   ];
@@ -327,7 +338,7 @@ export default function OrdersPage() {
               rows={visibleOrders}
               rowKey={(order) => order.id}
               caption={t('orders.title')}
-              onRowClick={(order) => setSelectedOrderId(order.id)}
+              onRowClick={(order) => setOpenedOrder(order)}
               empty={
                 <EmptyState
                   icon={<SearchX size={22} strokeWidth={1.8} aria-hidden="true" />}
@@ -354,10 +365,11 @@ export default function OrdersPage() {
                 const name = order.customerName || t('orders.unknownCustomer');
                 const minutesAgo = orderMinutesAgo(order);
                 return (
+                  <div>
                   <button
                     type="button"
                     className={styles.mobileOrder}
-                    onClick={() => setSelectedOrderId(order.id)}
+                    onClick={() => setOpenedOrder(order)}
                   >
                     <span className={styles.mobileTop}>
                       <span className={styles.orderId}>{searchDisplayId(order)}</span>
@@ -381,6 +393,12 @@ export default function OrdersPage() {
                       </span>
                     </span>
                   </button>
+                  <Button variant="secondary" icon={<Receipt size={16} />} onClick={() => setInvoiceOrder(order)}>{t('orders.invoice')}</Button>
+                  <Button variant="secondary" icon={<Printer size={16} />} onClick={() => {
+                    const element = document.getElementById('receipt-' + order.id);
+                    if (element) printOrderElement(element);
+                  }}>{t('orders.print')}</Button>
+                  </div>
                 );
               }}
             />
@@ -399,10 +417,13 @@ export default function OrdersPage() {
         </>
       )}
 
+      {state.refreshError != null && <p role="status">{t('orders.refreshError')}</p>}
+      {state.tableSyncError != null && <p role="alert">{t('orders.tableSyncError')}</p>}
+      {invoiceOrder && <OrderInvoice order={state.orders.find((order) => order.id === invoiceOrder.id) ?? invoiceOrder} onClose={() => setInvoiceOrder(null)} />}
       <OrderDrawer
         order={selectedOrder}
         updating={selectedOrder !== null && state.updatingId === selectedOrder.id}
-        onClose={() => setSelectedOrderId(null)}
+        onClose={() => setOpenedOrder(null)}
         onUpdateStatus={handleUpdateStatus}
       />
     </div>

@@ -1,0 +1,4 @@
+.order-receipt { color: var(--text-primary); line-height: 1.7; overflow-wrap: anywhere; }
+.order-receipt table { width: 100%; border-collapse: collapse; }
+.order-receipt th, .order-receipt td { text-align: start; padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.order-receipt p { margin-block: 8px; }

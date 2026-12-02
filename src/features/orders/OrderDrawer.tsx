@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Check, Clock3, CreditCard, MapPin, NotebookPen, User, UtensilsCrossed } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Printer, Receipt, Check, Clock3, CreditCard, MapPin, NotebookPen, User, UtensilsCrossed } from 'lucide-react';
 import { useI18n } from '../../i18n/context';
 import { localeTag } from '../../i18n/locale';
 import { formatCurrency, formatRelativeMinutes } from '../../lib/format';
@@ -10,12 +10,14 @@ import { Badge, StatusBadge } from '../../components/ui/Primitives';
 import { Select } from '../../components/ui/Field';
 import { searchDisplayId, orderMinutesAgo, type Order } from './domain/order';
 import {
-  ORDER_STATUSES,
+  allowedOwnerStatuses,
   canUpdateOrderStatus,
   getNextOrderStatus,
   getOrderTimelineProgress,
   type OrderStatus,
 } from './domain/orderStatus';
+import { OrderInvoice, OrderReceipt } from './OrderInvoice';
+import { printOrderElement } from './printOrder';
 import styles from './OrderDrawer.module.css';
 
 interface OrderDrawerProps {
@@ -50,6 +52,8 @@ const ORDER_TYPE_TONE: Record<Order['orderType'], 'primary' | 'accent' | 'info'>
 
 export function OrderDrawer({ order, updating = false, previewMinutesAgo, onClose, onUpdateStatus }: OrderDrawerProps) {
   const { t, locale } = useI18n();
+  const receipt = useRef<HTMLDivElement>(null);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState<OrderStatus>('pending');
 
   const orderId = order?.id;
@@ -57,6 +61,7 @@ export function OrderDrawer({ order, updating = false, previewMinutesAgo, onClos
 
   useEffect(() => {
     setSelectedStatus(orderStatus ?? 'pending');
+    setInvoiceOpen(false);
   }, [orderId, orderStatus]);
 
   if (!order) {
@@ -72,14 +77,12 @@ export function OrderDrawer({ order, updating = false, previewMinutesAgo, onClos
     : null;
   const nextStatus = getNextOrderStatus(order.status, order.orderType);
   const canUpdate = canUpdateOrderStatus(order.status);
-  const completed = getOrderTimelineProgress(order.status, order.orderType);
+  const completed = order.status === 'cancelled' ? 0 : getOrderTimelineProgress(order.status, order.orderType);
 
   const steps =
-    order.status === 'cancelled'
-      ? (['pending', 'cancelled'] as const)
-      : order.orderType === 'delivery'
-        ? (['pending', 'confirmed', 'preparing', 'ready', 'on_the_way', 'delivered'] as const)
-        : (['pending', 'confirmed', 'preparing', 'ready', 'delivered'] as const);
+    order.orderType === 'delivery'
+        ? (['pending', 'confirmed', 'preparing', 'ready', 'on_the_way', 'delivered', 'cancelled'] as const)
+        : (['pending', 'confirmed', 'preparing', 'ready', 'delivered', 'cancelled'] as const);
 
   return (
     <Dialog
@@ -103,6 +106,16 @@ export function OrderDrawer({ order, updating = false, previewMinutesAgo, onClos
         ) : undefined
       }
     >
+      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+        <Button icon={<Printer size={16} />} onClick={() => { if (receipt.current) printOrderElement(receipt.current); }}>{t('orders.print')}</Button>
+        <Button variant="secondary" icon={<Receipt size={16} />} onClick={() => setInvoiceOpen(true)}>{t('orders.invoice')}</Button>
+      </div>
+      <div hidden ref={receipt}><OrderReceipt order={order} /></div>
+      {invoiceOpen && <OrderInvoice order={order} onClose={() => setInvoiceOpen(false)} />}
+      <p>{t('orders.missingCustomer')}</p>
+      {order.commissionAmount != null && <p>{t('orders.commission')}: {formatCurrency(order.commissionAmount, locale)}</p>}
+      {order.tableName && <p>{t('orders.table')}: {order.tableName}</p>}
+      {order.status === 'ready' && order.orderType === 'delivery' && <p>{t('orders.driverGap')}</p>}
       <div className={styles.orderHead}>
         <div>
           <p className={styles.orderId}>
@@ -153,7 +166,7 @@ export function OrderDrawer({ order, updating = false, previewMinutesAgo, onClos
       </div>
 
       <section className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t('orders.timeline')}</h3>
+        <h3 className={styles.sectionTitle}>{t('orders.timeline')}</h3><p>{t('orders.timelineNote')}</p>
         <ol className={styles.timeline}>
           {steps.map((step, index) => {
             const done = index < completed;
@@ -163,7 +176,7 @@ export function OrderDrawer({ order, updating = false, previewMinutesAgo, onClos
                 key={step}
                 className={styles.timelineItem}
                 data-done={done || undefined}
-                data-current={index === completed - 1 || undefined}
+                data-current={step === order.status || undefined}
               >
                 <span className={styles.timelineMarker} aria-hidden="true">
                   {done ? (
@@ -198,8 +211,9 @@ export function OrderDrawer({ order, updating = false, previewMinutesAgo, onClos
                   {line.name || '—'}
                 </span>
                 <span className={styles.itemPrice}>
-                  {formatCurrency(line.quantity * line.unitPrice, locale)}
+                  {line.unitPrice === null ? t('orders.unknownPrice') : formatCurrency(line.quantity * line.unitPrice, locale)}
                 </span>
+                {line.addons?.map((addon, i) => <span key={i}>{locale === 'ar' ? addon.nameAr || addon.nameEn : addon.nameEn || addon.nameAr} — {formatCurrency(addon.price, locale)}</span>)}
               </li>
             ))}
           </ul>
@@ -291,7 +305,7 @@ export function OrderDrawer({ order, updating = false, previewMinutesAgo, onClos
               value={selectedStatus}
               disabled={updating}
               onChange={(event) => setSelectedStatus(event.target.value as OrderStatus)}
-              options={ORDER_STATUSES.map((status) => ({
+              options={[order.status, ...allowedOwnerStatuses(order.status, order.orderType)].map((status) => ({
                 value: status,
                 label: t(orderStatusMeta[status].labelKey),
               }))}
