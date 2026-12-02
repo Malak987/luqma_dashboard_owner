@@ -206,3 +206,26 @@
     padding: 12px;
   }
 }
+
+.cardGrid { display: grid; grid-template-columns: repeat(auto-fill,minmax(290px,1fr)); gap: 18px; padding: 18px; }
+.orderCard { background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; transition: border-color .15s, box-shadow .15s; }
+.orderCard:hover { border-color: var(--primary); box-shadow: 0 6px 24px #00000009; }
+.orderCard[data-attention] { border-inline-start: 4px solid var(--primary); }
+.cardMain { display: block; width: 100%; text-align: start; padding: 20px; cursor: pointer; color: var(--heading); background: transparent; border: 0; }
+.cardMain:focus-visible { outline: 2px solid var(--primary); outline-offset: -3px; }
+.cardHeader, .cardMeta, .cardFooter { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.reference { font-size: 14px; font-weight: 750; font-variant-numeric: tabular-nums; direction: ltr; }
+.cardCustomer { display: block; font-size: 18px; margin-block: 22px 8px; overflow-wrap: anywhere; }
+.cardMeta { color: var(--muted); font-size: 12px; }
+.cardMeta > span { display: inline-flex; align-items: center; gap: 5px; }
+.cardFooter { border-block-start: 1px solid var(--border); margin-block-start: 20px; padding-block-start: 16px; }
+.cardTotal { font-size: 22px; font-variant-numeric: tabular-nums; }
+.cardActions { display: flex; gap: 8px; padding: 12px 20px 18px; flex-wrap: wrap; }
+.attention { padding-inline: 20px; }
+.filterHint { color: var(--muted); font-size: 12px; padding: 12px 18px 0; }
+.toolbar { flex-wrap: wrap; align-items: end; }
+.toolbar > * { min-width: 150px; }
+@media (max-width: 640px) {
+  .cardGrid { grid-template-columns: 1fr; padding: 12px; }
+  .toolbar > * { flex: 1 1 140px; }
+}

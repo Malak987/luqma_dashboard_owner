@@ -1,33 +1,48 @@
-# Owner Orders integration
+# Owner Orders implementation
 
-The supplied OWNER_API_ORDER_DELIVERY_TABLES_AR.md contract, measured on 2026-12-02, is the authority for Order values and response shapes. The repository Swagger snapshot predates Orders. A read-only attempt to fetch current Swagger returned HTTP 403. No live API mutations were used for development or verification.
+Updated after fetching main at 9a4d43d on 2026-12-02.
 
-## Implemented
+## Sources
 
-- The existing Owner scope, API client, Cubit, dialogs and localization are reused.
-- Correct type serialization is pickup 0, dine-in/table 1, delivery 2.
-- Loaded pages sort newest first. Missing dates sort last with stable input ordering.
-- Silent refresh runs every minute while visible and stops on unmount. Requests are serialized, obsolete responses ignored, unchanged order objects reused, and refresh failures retain the current list.
-- Details and invoices preserve the selected order when it leaves the current result page. Such retained details represent the last received snapshot.
-- API item add-ons, option IDs and table names are displayed. Missing unit prices are explicitly unavailable.
-- Status updates consume the full returned OrderDto. Owner actions allow forward transitions and cancellation only while pending. Terminal orders cannot change.
-- Table deactivation follows successful confirmation from pending and checks the table against the verified store first. Existing inactive tables are skipped. The mutation lock spans both operations. A partial failure is reported and the confirmed order remains confirmed.
-- Invoice dialogs, separate invoice actions, quick print and A5 print layout use the same receipt. Arabic and English direction are preserved.
+The supplied OWNER_API_ORDER_DELIVERY_TABLES_AR.md describes measured Order responses, enum values, Owner access and backend transition rules. The repository Swagger snapshot documents Account/GetUserById and Address/GetById. The latest read-only Swagger download attempt returned HTTP 403. No new Order JSON attachment accompanied this follow-up, so the previously supplied contract remains the response reference.
 
-## Backend gaps and limits
+The historical orders-implementation-report.md contains claims that are not established by the code or current verification. In particular, isActive is not driver availability, there is no assignment implementation, and a frontend policy does not establish backend rejection of backward transitions. This report describes the implementation and observed limits.
 
-- OrderDto has userId but no customer name/phone, full address, payment details or coordinates. Existing optional values are rendered when supplied. Customer fallback is explicit. AddressId cannot be resolved through an undocumented endpoint.
-- No coordinate fields or Owner address lookup are documented. No QR is generated. The receipt states that the customer location is unavailable. The backend must supply owner-authorized latitude/longitude before a validated Google Maps QR can be implemented.
-- Item prices and option names are absent from the supplied measured DTO. The UI renders available names, quantities and add-on prices, and labels missing item prices. It cannot reconstruct a fully itemized financial invoice from these responses.
-- No driver assignment endpoint, driverId on OrderDto, or availability semantics exist. Driver management remains the existing employee registry. At Ready, delivery orders explain the gap. No selectable Active-only list is used. Backend must add an owner-authorized assignment operation, server-side Ready validation, availability and assigned driver data.
-- Status history is absent. The timeline shows the current status and inferred lifecycle position, with an explicit note. It cannot establish which statuses were actually traversed because backend jumps are allowed.
-- Server-side sort is undocumented. Newest-first ordering is guaranteed within the returned page only. Globally correct pagination requires a backend newest-first ordering guarantee.
-- Status update and table deactivation are separate API transactions. A network failure can leave a confirmed order with an active table. The UI reports it for correction in Tables management. Backend should perform atomic reservation confirmation with ownership checks, idempotency and concurrency control. Cross-tab/cross-owner atomicity cannot be guaranteed by a frontend lock.
-- No completion/reservation-release contract exists. Tables are never automatically reactivated.
-- The backend allows backward nonterminal transitions. The Owner UI and Cubit enforce the stricter requested policy, while server enforcement is still required against other clients.
+## Implemented UI and workflow
 
-## Validation
+- Responsive keyed order cards show reference, customer, relative time, total, type, current status and attention for Pending/Ready. Full date is available on the time tooltip and in details.
+- Owner/store-scoped pagination uses the server pageNumber, totalPages and totalCount. createdDateTime maps to createdAt and sorts each received page newest-first. Global newest-first pagination requires a server ordering guarantee.
+- Status/type filters use documented query parameters. Search and inclusive local calendar date filters operate on the loaded page, with an explicit UI label.
+- Optional customer/address enrichment calls GET /api/Account/GetUserById/{userId} and GET /api/Address/GetById/{addressId}, using the existing authenticated client. Concurrent lookups are deduplicated within each list request. Returned IDs must match. Forbidden or malformed lookup responses leave order functionality available with unavailable fields, without using an alternate identity or GetAllUsers.
+- Customer name/phone use validated returned name/userName and phoneNumber. Address text and coordinates use the fields documented by SaveAddressRequest when present in a matching address response. Response schemas and deployed Owner access still require backend confirmation.
+- Silent refresh runs every 60 seconds while visible, aborts on unmount, preserves list/dialog DOM, ignores obsolete responses and retains data on transient failure. Opening an order or invoice tracks its originating query so that page can also be refreshed after navigation.
+- There is no Order/GetById operation in the available contract. If a tracked order moves out of its original result page/filter, the last received snapshot is retained. Guaranteed freshness of arbitrary open orders requires an owner-scoped detail endpoint.
+- The existing Cubit and API mutation path enforce forward-only Owner actions. Cancellation is available only while Pending. Terminal states cannot change. API response identity and returned status are checked.
+- Table deactivation follows successful confirmation only, validates the table against the verified store, and skips existing inactive tables. The mutation lock spans both operations. No automatic table reactivation occurs.
+- Bilingual details show available customer, address, product names, quantities, option IDs, addons, prices, fees, payment, notes and table data. No UUID is substituted for the customer name.
+- Invoice and kitchen/delivery ticket are separate layouts. Invoice uses A4 with store/customer sections and financial columns. Ticket uses an 80 mm width, prominent quantities and preparation/delivery information.
+- Separate invoice viewing, invoice printing and ticket printing controls are present. Printing uses an isolated iframe, waits for images and QR generation and excludes the dashboard.
+- Valid finite latitude/longitude in geographic ranges produce a Google Maps search URL and a locally generated QR. Zero coordinates are valid values. Missing/invalid coordinates show an explicit message. No external QR service receives customer location.
 
-Run npm run typecheck, npm run lint, npm test and npm run build. Regression tests cover rendered order rows, enum mapping, sorting, effect cleanup, concurrent silent refresh, refresh failure retention, forward-only actions and table deactivation after confirmation. Printing uses an isolated iframe with escaped React output, image readiness and print-only styles. Browser print-dialog output and live authenticated integration require separate validation with an authorized account.
+## Backend gaps and proposed contracts
 
-A local Chromium harness with mocked reads also verified StrictMode loading, opening order details, silent refresh while preserving the row and dialog DOM, and opening the invoice. All HTTP mutations were prohibited by the harness. Print-frame content was checked independently of a physical printer.
+These are proposed additions or changes, not implemented API routes.
+
+| Requirement | Existing evidence | Required backend change |
+| --- | --- | --- |
+| Owner party reads | Account/GetUserById and Address/GetById exist, without response schemas | Confirm scoped Owner authorization and publish customer/address response DTOs. Alternatively include only authorized customer/address fields directly on OrderDto. |
+| Global sorting/date search | GetAll has pageNumber/pageSize/status/orderType | Guarantee createdDateTime descending before pagination, and document server date/search parameters if cross-page filtering is required. |
+| Fresh open details | No documented Order/GetById | Add an owner-scoped detail read returning the complete current OrderDto, including authorization and response schema. |
+| Driver assignment | Driver registry exposes isActive only. OrderDto has no assigned driver | Add an availability read with actual availability semantics and an assignment operation, e.g. proposed PUT /api/Order/AssignDriver/{id}, body {driverId}, returning updated OrderDto with assigned driver details. Server must enforce Ready, driver/store ownership and concurrency. |
+| Backward transitions | Supplied contract explicitly reports backend allows nonterminal jumps/backtracking | Update existing PUT /api/Order/UpdateStatus/{id}, body {status}, to reject backward transitions and cancellation after confirmation. Return current OrderDto on success and a documented conflict response on stale state. |
+| Reservation consistency | Confirmation and Tables/SetActive are separate requests | Perform confirmation and table reservation atomically with idempotency/concurrency control. Publish an explicit completion/release policy. |
+| Historical timeline | Only current status is returned | Supply actual transition history. Current timeline depicts inferred lifecycle position and labels that limitation. |
+| Invoice completeness | Supplied OrderDto may omit item unit prices, option names, payment | Publish full financial line DTOs and payment metadata. Missing values remain explicitly unavailable. |
+
+The frontend cannot guarantee cross-tab atomic table reservation or enforce policy against other clients. A failed table deactivation is reported for correction in Tables management, while confirmation remains successful.
+
+## Verification
+
+Typecheck, ESLint, Vitest and production build are run locally. Regression coverage includes enrichment and identity validation, forbidden reads, coordinate validation, local dates, sorting, stale responses, tracked orders, silent refresh, status restrictions and confirmation/table ordering.
+
+A local Chromium harness prohibits all API writes and supplies synthetic read responses. It exercises StrictMode loading, enriched details, stable card/dialog identity during silent refresh, invoice display, print-frame content and QR image generation, plus Arabic RTL mobile layout. Physical printing and authenticated production behavior remain unverified.

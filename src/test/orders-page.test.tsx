@@ -171,3 +171,44 @@ it('uses the verified backend order types and restricts Owner actions', () => {
   expect(allowedOwnerStatuses('ready', 'pickup')).not.toContain('on_the_way');
   expect(allowedOwnerStatuses('delivered', 'delivery')).toEqual([]);
 });
+
+it('refreshes a tracked order after the Owner navigates to another page', async () => {
+  const ownerId = 'b7e4c1a9-2d6f-4b8e-9a30-6c5f1d3e7b44';
+  const scope = createVerifiedOwnerStoreScope({
+    storeId: '11af08ba-0a33-485c-8c37-2bf190c6ad03', ownerId,
+  }, ownerId);
+  let changed = false;
+  const getOrders = vi.fn(async (_scope, query) => ({
+    ...result, pageNumber: query.pageNumber, totalPages: 2,
+    orders: query.pageNumber === 1 ? [{ ...order, notes: changed ? 'Updated' : 'Original' }] : [],
+  }));
+  const cubit = new OrdersCubit({ getOrders, updateOrderStatus: vi.fn() });
+  cubit.setScope(scope);
+  await vi.waitFor(() => expect(cubit.getState().status).toBe('success'));
+  cubit.trackOrders([cubit.getState().orders[0]]);
+  cubit.setPage(2);
+  await vi.waitFor(() => expect(cubit.getState().status).toBe('success'));
+  changed = true;
+  await cubit.silentRefresh();
+  expect(cubit.getState().pageNumber).toBe(2);
+  expect(cubit.getState().trackedOrders[order.id].notes).toBe('Updated');
+  cubit.trackOrders([]);
+  expect(cubit.getState().trackedOrders).toEqual({});
+});
+
+it('ignores a stale list response arriving after a newer filtered request', async () => {
+  const ownerId = 'b7e4c1a9-2d6f-4b8e-9a30-6c5f1d3e7b44';
+  const scope = createVerifiedOwnerStoreScope({
+    storeId: '11af08ba-0a33-485c-8c37-2bf190c6ad03', ownerId,
+  }, ownerId);
+  let resolveOld!: (value: typeof result) => void;
+  const getOrders = vi.fn().mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }))
+    .mockResolvedValue({ ...result, orders: [{ ...order, status: 'ready' }] });
+  const cubit = new OrdersCubit({ getOrders, updateOrderStatus: vi.fn() });
+  cubit.setScope(scope);
+  cubit.setStatusFilter('ready');
+  await vi.waitFor(() => expect(cubit.getState().status).toBe('success'));
+  resolveOld(result);
+  await Promise.resolve();
+  expect(cubit.getState().orders[0].status).toBe('ready');
+});

@@ -8,7 +8,7 @@ import { Dialog } from '../../components/ui/Dialog';
 import { Button } from '../../components/ui/Button';
 import { Badge, StatusBadge } from '../../components/ui/Primitives';
 import { Select } from '../../components/ui/Field';
-import { searchDisplayId, orderMinutesAgo, type Order } from './domain/order';
+import { orderLineName, searchDisplayId, orderMinutesAgo, type Order } from './domain/order';
 import {
   allowedOwnerStatuses,
   canUpdateOrderStatus,
@@ -18,6 +18,7 @@ import {
 } from './domain/orderStatus';
 import { OrderInvoice, OrderReceipt } from './OrderInvoice';
 import { printOrderElement } from './printOrder';
+import { OrderLocation } from './OrderLocation';
 import styles from './OrderDrawer.module.css';
 
 interface OrderDrawerProps {
@@ -61,8 +62,9 @@ export function OrderDrawer({ order, updating = false, previewMinutesAgo, onClos
 
   useEffect(() => {
     setSelectedStatus(orderStatus ?? 'pending');
-    setInvoiceOpen(false);
   }, [orderId, orderStatus]);
+
+  useEffect(() => { setInvoiceOpen(false); }, [orderId]);
 
   if (!order) {
     return null;
@@ -107,12 +109,16 @@ export function OrderDrawer({ order, updating = false, previewMinutesAgo, onClos
       }
     >
       <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-        <Button icon={<Printer size={16} />} onClick={() => { if (receipt.current) printOrderElement(receipt.current); }}>{t('orders.print')}</Button>
+        <Button icon={<Printer size={16} />} onClick={() => { if (receipt.current) printOrderElement(receipt.current, 'ticket'); }}>{t('orders.print')}</Button>
         <Button variant="secondary" icon={<Receipt size={16} />} onClick={() => setInvoiceOpen(true)}>{t('orders.invoice')}</Button>
       </div>
-      <div hidden ref={receipt}><OrderReceipt order={order} /></div>
+      <div hidden ref={receipt}><OrderReceipt order={order} variant="ticket" /></div>
       {invoiceOpen && <OrderInvoice order={order} onClose={() => setInvoiceOpen(false)} />}
-      <p>{t('orders.missingCustomer')}</p>
+      <section className={styles.customerInformation}>
+        <strong>{order.customerName || t('orders.unknownCustomer')}</strong>
+        <p>{t('orders.phone')} · <bdi>{order.customerPhone || t('orders.unavailable')}</bdi></p>
+        <p>{t('orders.deliveryAddress')} · {order.address || t('orders.unavailable')}</p>
+      </section>
       {order.commissionAmount != null && <p>{t('orders.commission')}: {formatCurrency(order.commissionAmount, locale)}</p>}
       {order.tableName && <p>{t('orders.table')}: {order.tableName}</p>}
       {order.status === 'ready' && order.orderType === 'delivery' && <p>{t('orders.driverGap')}</p>}
@@ -208,7 +214,7 @@ export function OrderDrawer({ order, updating = false, previewMinutesAgo, onClos
               <li className={styles.item} key={`${line.name}-${index}`}>
                 <span className={styles.itemQty}>{line.quantity}×</span>
                 <span className={styles.itemName} dir="auto">
-                  {line.name || '—'}
+                  {orderLineName(line, locale) || '—'}
                 </span>
                 <span className={styles.itemPrice}>
                   {line.unitPrice === null ? t('orders.unknownPrice') : formatCurrency(line.quantity * line.unitPrice, locale)}
@@ -261,6 +267,7 @@ export function OrderDrawer({ order, updating = false, previewMinutesAgo, onClos
         </section>
       )}
 
+      <OrderLocation order={order} />
       <section className={styles.summary}>
         <h3 className={styles.sectionTitle}>{t('orders.summary')}</h3>
         <dl className={styles.summaryList}>

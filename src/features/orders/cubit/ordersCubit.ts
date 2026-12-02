@@ -13,6 +13,7 @@ export type OrderTypeFilter = OrderType | 'all';
 export interface OrdersState {
   status: OrdersLoadStatus;
   orders: Order[];
+  trackedOrders: Record<string, Order>;
   pageNumber: number;
   pageSize: number;
   totalCount: number;
@@ -34,6 +35,7 @@ export interface OrdersState {
 export const initialOrdersState: OrdersState = {
   status: 'idle',
   orders: [],
+  trackedOrders: {},
   pageNumber: 1,
   pageSize: ORDERS_DEFAULT_PAGE_SIZE,
   totalCount: 0,
@@ -92,6 +94,7 @@ export class OrdersCubit {
   private requestId = 0;
   private controller: AbortController | null = null;
   private scopeRevision = 0;
+  private readonly trackedPages = new Map<string, OrdersQuery>();
 
   constructor(private readonly repository: OrdersRepository) {}
 
@@ -155,12 +158,30 @@ export class OrdersCubit {
 
     return this.repository
       .getOrders(scope, query, controller.signal)
-      .then((result) => {
+      .then(async (result) => {
+        const trackedOrders = { ...this.state.trackedOrders };
+        if (silent && this.trackedPages.size > 0) {
+          const pages = new Map([...this.trackedPages.values()].map((trackedQuery) => [JSON.stringify(trackedQuery), trackedQuery]));
+          pages.delete(JSON.stringify(query));
+          const snapshots = await Promise.all([...pages.values()].map((trackedQuery) =>
+            this.repository.getOrders(scope, trackedQuery, controller.signal)
+              .catch(() => null),
+          ));
+          for (const snapshot of snapshots) {
+            for (const order of snapshot?.orders ?? []) {
+              if (this.trackedPages.has(order.id)) trackedOrders[order.id] = order;
+            }
+          }
+        }
+        for (const order of result.orders) {
+          if (this.trackedPages.has(order.id)) trackedOrders[order.id] = order;
+        }
         if (requestId !== this.requestId || controller.signal.aborted) {
           return;
         }
         this.emit({
           status: 'success',
+          trackedOrders,
           orders: sortOrdersNewestFirst(result.orders).map((order) => {
             const previous = this.state.orders.find((item) => item.id === order.id);
             return previous && JSON.stringify(previous) === JSON.stringify(order) ? previous : order;
@@ -192,6 +213,23 @@ export class OrdersCubit {
       .finally(() => {
         if (this.controller === controller) this.controller = null;
       });
+  }
+
+  trackOrders(orders: Order[]): void {
+    const ids = new Set(orders.map((order) => order.id));
+    for (const id of this.trackedPages.keys()) {
+      if (!ids.has(id)) this.trackedPages.delete(id);
+    }
+    const trackedOrders: Record<string, Order> = {};
+    for (const order of orders) {
+      if (!this.trackedPages.has(order.id)) this.trackedPages.set(order.id, {
+        pageNumber: this.state.pageNumber, pageSize: this.state.pageSize,
+        ...(this.state.statusFilter !== 'all' ? { status: this.state.statusFilter } : {}),
+        ...(this.state.orderTypeFilter !== 'all' ? { orderType: this.state.orderTypeFilter } : {}),
+      });
+      trackedOrders[order.id] = this.state.trackedOrders[order.id] ?? order;
+    }
+    this.emit({ trackedOrders });
   }
 
   silentRefresh(): Promise<void> {
@@ -271,6 +309,9 @@ export class OrdersCubit {
         .map((order) => (order.id === id ? updated ?? { ...order, status } : order))
         .filter((order) => !(removed && order.id === id));
       this.emit({
+        trackedOrders: this.state.trackedOrders[id] ? {
+          ...this.state.trackedOrders, [id]: updated ?? { ...current, status },
+        } : this.state.trackedOrders,
         orders,
         totalCount: removed
           ? Math.max(0, this.state.totalCount - 1)
@@ -296,6 +337,7 @@ export class OrdersCubit {
   }
 
   clearScope(): void {
+    this.trackedPages.clear();
     this.scope = undefined;
     this.scopeRevision += 1;
     this.requestId += 1;

@@ -315,3 +315,7 @@ html[lang='ar'] .sectionTitle {
     grid-template-columns: 1fr;
   }
 }
+
+.customerInformation { padding: 16px; border: 1px solid var(--border); border-radius: 12px; margin-block: 16px; background: var(--card); line-height: 1.8; }
+.customerInformation strong { font-size: 18px; color: var(--heading); }
+.customerInformation p { font-size: 13px; color: var(--muted); }

@@ -164,6 +164,8 @@ function parseOrderLines(record: Record<string, unknown>): OrderLine[] {
     const unitPrice = firstNumber(line, ['unitPrice', 'price']);
     lines.push({
       name,
+      nameAr: firstString(line, ['nameAr']),
+      nameEn: firstString(line, ['nameEn']),
       quantity: Number.isInteger(quantity) && quantity > 0 ? quantity : 1,
       unitPrice: unitPrice !== null && unitPrice >= 0 ? unitPrice : null,
       optionId: firstString(line, ['menuItemOptionId']),
@@ -237,6 +239,9 @@ export function mapOrder(value: unknown, scope?: OwnerStoreScope | null): Order 
     orderNumber: firstString(record, ['orderNumber', 'orderNo', 'number']),
     storeId: isUuid(record.storeId) ? record.storeId.trim() : null,
     customerName: parseCustomerName(record),
+    addressId: isUuid(record.addressId) ? record.addressId : null,
+    storeNameAr: firstString(record, ['storeNameAr']),
+    storeNameEn: firstString(record, ['storeNameEn']),
     userId: firstString(record, ['userId']),
     tableId: isUuid(record.tableId) ? record.tableId : null,
     tableName: firstString(record, ['tableName']),
@@ -332,7 +337,10 @@ export async function getOrders(
     `/api/Order/GetAll?${buildOrdersQuery(verifiedScope, query)}`,
     { signal },
   );
-  return parseOrdersPage(response, query, verifiedScope);
+  const page = parseOrdersPage(response, query, verifiedScope);
+  const lookups = new Map<string, Promise<Record<string, unknown> | null>>();
+  page.orders = await Promise.all(page.orders.map((order) => enrichOrder(order, lookups, signal)));
+  return page;
 }
 
 /**
@@ -368,5 +376,45 @@ export async function updateOrderStatus(
   }
   const updated = mapOrder(response.data, verifiedScope);
   if (updated.status !== status || !sameUuid(updated.id, verifiedId)) throw invalidOrderResponse('Order identity changed.');
-  return updated;
+  return enrichOrder(updated, new Map(), signal);
+}
+
+/** Optional display enrichment through documented read endpoints. Failures never broaden access. */
+async function lookupOrderParty(
+  path: string,
+  id: string,
+  lookups: Map<string, Promise<Record<string, unknown> | null>>,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown> | null> {
+  if (!isUuid(id)) return null;
+  const key = path + id;
+  if (!lookups.has(key)) {
+    lookups.set(key, apiRequest<unknown>(key, { signal }).then((response) => {
+      if (!isApiEnvelope(response) || !response.isSucceeded) return null;
+      const record = asRecord(response.data);
+      return record && isUuid(record.id) && sameUuid(record.id, id) ? record : null;
+    }).catch(() => null));
+  }
+  return lookups.get(key)!;
+}
+
+async function enrichOrder(
+  order: Order,
+  lookups: Map<string, Promise<Record<string, unknown> | null>>,
+  signal?: AbortSignal,
+): Promise<Order> {
+  const [user, address] = await Promise.all([
+    order.userId ? lookupOrderParty('/api/Account/GetUserById/', order.userId, lookups, signal) : null,
+    order.addressId ? lookupOrderParty('/api/Address/GetById/', order.addressId, lookups, signal) : null,
+  ]);
+  return {
+    ...order,
+    customerName: order.customerName || (user ? firstString(user, ['name', 'userName']) ?? '' : ''),
+    customerPhone: user ? firstString(user, ['phoneNumber']) : null,
+    address: order.address || (address ? ['title', 'details', 'district', 'city']
+      .map((key) => typeof address[key] === 'string' ? address[key].trim() : '')
+      .filter(Boolean).join(', ') || null : null),
+    latitude: address && typeof address.latitude === 'number' ? address.latitude : null,
+    longitude: address && typeof address.longitude === 'number' ? address.longitude : null,
+  };
 }

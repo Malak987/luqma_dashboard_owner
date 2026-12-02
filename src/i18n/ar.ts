@@ -1,6 +1,21 @@
 import type { Dictionary } from './en';
 
 export const ar: Dictionary = {
+  'orders.dateFrom': 'من تاريخ',
+  'orders.dateTo': 'إلى تاريخ',
+  'orders.pageFilters': 'البحث وفلتر التاريخ يطبّقان على الصفحة الحالية.',
+  'orders.needsAction': 'يحتاج إجراء منك',
+  'orders.ticket': 'تذكرة المطبخ والتوصيل',
+  'orders.phone': 'الهاتف',
+  'orders.unitPrice': 'سعر الوحدة',
+  'orders.quantity': 'الكمية',
+  'orders.unavailable': 'غير متاح',
+  'orders.location': 'موقع العميل',
+  'orders.store': 'المطعم',
+  'orders.options': 'الاختيارات',
+  'orders.dateInvalid': 'تاريخ النهاية لازم يكون بعد تاريخ البداية أو نفس اليوم.',
+  'orders.qrError': 'تعذر إنشاء كود الموقع.',
+  'orders.retained': 'الطلب خارج النتائج الحالية. التفاصيل المعروضة هي آخر بيانات مستلمة.',
   'orders.invoice': 'الفاتورة',
   'orders.print': 'طباعة الطلب',
   'orders.printInvoice': 'طباعة الفاتورة',

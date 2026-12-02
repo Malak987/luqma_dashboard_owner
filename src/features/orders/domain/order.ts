@@ -3,6 +3,8 @@ import type { OrderStatus, OrderType } from './orderStatus';
 /** One line of an order as shown in the table and the details drawer. */
 export interface OrderLine {
   name: string;
+  nameAr?: string | null;
+  nameEn?: string | null;
   quantity: number;
   unitPrice: number | null;
   addons?: { nameAr: string; nameEn: string; price: number }[];
@@ -19,6 +21,14 @@ export interface Order {
   orderNumber: string | null;
   storeId: string | null;
   customerName: string;
+  customerPhone?: string | null;
+  addressId?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  storeNameAr?: string | null;
+  storeNameEn?: string | null;
+  storePhone?: string | null;
+  storeAddress?: string | null;
   userId?: string | null;
   tableId?: string | null;
   tableName?: string | null;
@@ -74,7 +84,7 @@ export function orderMatchesSearch(order: Order, search: string): boolean {
     order.customerName,
     order.address ?? '',
     order.notes ?? '',
-    ...order.lines.map((line) => line.name),
+    ...order.lines.flatMap((line) => [line.name, line.nameAr ?? '', line.nameEn ?? '']),
   ]
     .join(' ')
     .toLowerCase();
@@ -95,4 +105,27 @@ export function sortOrdersNewestFirst(orders: Order[]): Order[] {
     return Number.isFinite(value) ? value : -Infinity;
   };
   return [...orders].sort((a, b) => timestamp(b) - timestamp(a));
+}
+
+export function orderMapsUrl(order: Order): string | null {
+  const { latitude, longitude } = order;
+  if (typeof latitude !== 'number' || typeof longitude !== 'number' ||
+      !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+      Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
+}
+
+export function filterOrdersByDate(orders: Order[], from: string, to: string): Order[] {
+  return orders.filter((order) => {
+    if (!from && !to) return true;
+    if (!order.createdAt) return false;
+    const date = new Date(order.createdAt);
+    if (!Number.isFinite(date.getTime())) return false;
+    const day = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+    return (!from || day >= from) && (!to || day <= to);
+  });
+}
+
+export function orderLineName(line: OrderLine, locale: 'ar' | 'en'): string {
+  return (locale === 'ar' ? line.nameAr || line.nameEn : line.nameEn || line.nameAr) || line.name;
 }

@@ -1,18 +1,15 @@
-import { useMemo, useState } from 'react';
-import { AlertTriangle, Banknote, Eye, Printer, Receipt, ReceiptText, RefreshCw, SearchX, ShoppingBag } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Banknote, ReceiptText, RefreshCw, SearchX, ShoppingBag } from 'lucide-react';
 import { useI18n } from '../../i18n/context';
 import { useToast } from '../../components/feedback/ToastContext';
 import { Button } from '../../components/ui/Button';
 import { CompactStats } from '../../components/ui/CompactStats';
-import { DataTable, type Column } from '../../components/ui/DataTable';
-import { Select } from '../../components/ui/Field';
-import { IconButton } from '../../components/ui/IconButton';
+import { Input, Select } from '../../components/ui/Field';
 import { Pagination } from '../../components/ui/Pagination';
 import { EmptyState, PageHeader, Panel } from '../../components/ui/Panel';
-import { Avatar, Badge, SegmentedControl, StatusBadge } from '../../components/ui/Primitives';
+import { Badge, SegmentedControl } from '../../components/ui/Primitives';
 import { SearchBox } from '../../components/ui/SearchBox';
-import { formatCurrency, formatNumber, formatRelativeMinutes } from '../../lib/format';
-import { orderStatusMeta } from '../../lib/status';
+import { formatCurrency, formatNumber } from '../../lib/format';
 import { ApiError } from '../../lib/api/errors';
 import { getStoreName } from '../store/domain/store';
 import { useStore } from '../store/session/context';
@@ -20,18 +17,16 @@ import { useOrdersCubit } from './cubit/useOrdersCubit';
 import type { OrderStatusFilter, OrderTypeFilter } from './cubit/ordersCubit';
 import {
   filterOrdersBySearch,
-  searchDisplayId,
-  orderItemsCount,
-  orderMinutesAgo,
+  filterOrdersByDate,
   type Order,
 } from './domain/order';
 import {
   ORDER_STATUSES,
   type OrderStatus,
-  type OrderType,
 } from './domain/orderStatus';
 import { OrderInvoice, OrderReceipt } from './OrderInvoice';
 import { printOrderElement } from './printOrder';
+import { OrderCard } from './OrderCard';
 import { OrderDrawer } from './OrderDrawer';
 import styles from './OrdersPage.module.css';
 
@@ -45,18 +40,6 @@ const STATUS_TAB_LABEL_KEY: Record<OrderStatus, 'orders.tabPending' | 'orders.ta
   cancelled: 'orders.tabCancelled',
 };
 
-const ORDER_TYPE_LABEL_KEY: Record<OrderType, 'orders.typeDelivery' | 'orders.typePickup' | 'orders.typeDineIn'> = {
-  delivery: 'orders.typeDelivery',
-  pickup: 'orders.typePickup',
-  dine_in: 'orders.typeDineIn',
-};
-
-const ORDER_TYPE_TONE: Record<OrderType, 'primary' | 'accent' | 'info'> = {
-  delivery: 'primary',
-  pickup: 'accent',
-  dine_in: 'info',
-};
-
 /**
  * Owner-facing Orders page. Data comes from `GET /api/Order/GetAll` scoped
  * to the authenticated Owner's verified restaurant (`useStore().scope`) and
@@ -65,22 +48,38 @@ const ORDER_TYPE_TONE: Record<OrderType, 'primary' | 'accent' | 'info'> = {
  * updates via `PUT /api/Order/UpdateStatus/{id}`.
  */
 export default function OrdersPage() {
+  const { scope } = useStore();
+  return <OrdersContent key={scope ? scope.ownerId + ':' + scope.storeId : 'unverified'} />;
+}
+
+function OrdersContent() {
   const { t, locale } = useI18n();
   const { toast } = useToast();
   const { scope, store } = useStore();
   const { state, cubit } = useOrdersCubit(scope);
+  const orders = useMemo(() => state.orders.map((order) => ({
+    ...order, storeNameAr: order.storeNameAr || store?.nameAr,
+    storeNameEn: order.storeNameEn || store?.nameEn,
+    storePhone: store?.phoneNumber, storeAddress: store?.address,
+  })), [state.orders, store]);
 
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [openedOrder, setOpenedOrder] = useState<Order | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
 
+  useEffect(() => {
+    cubit.trackOrders([openedOrder, invoiceOrder].filter((order): order is Order => order !== null));
+  }, [cubit, openedOrder, invoiceOrder]);
+
   const selectedOrder = useMemo(
-    () => state.orders.find((order) => order.id === openedOrder?.id) ?? openedOrder,
-    [openedOrder, state.orders],
+    () => orders.find((order) => order.id === openedOrder?.id) ?? (openedOrder && state.trackedOrders[openedOrder.id]) ?? openedOrder,
+    [openedOrder, orders, state.trackedOrders],
   );
 
   const visibleOrders = useMemo(
-    () => filterOrdersBySearch(state.orders, state.search),
-    [state.orders, state.search],
+    () => filterOrdersByDate(filterOrdersBySearch(orders, state.search), dateFrom, dateTo),
+    [orders, state.search, dateFrom, dateTo],
   );
 
   const pageRevenue = useMemo(
@@ -93,9 +92,11 @@ export default function OrdersPage() {
   const hasFilters =
     state.search.trim() !== '' ||
     state.statusFilter !== 'all' ||
-    state.orderTypeFilter !== 'all';
+    state.orderTypeFilter !== 'all' || dateFrom !== '' || dateTo !== '';
 
   const clearFilters = () => {
+    setDateFrom('');
+    setDateTo('');
     cubit.setSearch('');
     cubit.setStatusFilter('all');
     cubit.setOrderTypeFilter('all');
@@ -116,99 +117,6 @@ export default function OrdersPage() {
     state.totalCount === 0 ? 0 : (state.pageNumber - 1) * state.pageSize + 1;
   const to = Math.min(state.pageNumber * state.pageSize, state.totalCount);
 
-  const columns: Column<Order>[] = [
-    {
-      key: 'order',
-      header: t('orders.table.order'),
-      render: (order) => (
-        <div className={styles.orderCell}>
-          <span className={styles.orderId}>{searchDisplayId(order)}</span>
-          <span className={styles.orderItems}>
-            {t('common.items', { count: orderItemsCount(order) })}
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: 'customer',
-      header: t('orders.table.customer'),
-      render: (order) => {
-        const name = order.customerName || t('orders.unknownCustomer');
-        return (
-          <div className={styles.customerCell}>
-            <Avatar name={name} tone={0} size="sm" />
-            <span>{name}</span>
-          </div>
-        );
-      },
-    },
-    {
-      key: 'type',
-      header: t('orders.table.type'),
-      render: (order) => (
-        <Badge tone={ORDER_TYPE_TONE[order.orderType]}>
-          {t(ORDER_TYPE_LABEL_KEY[order.orderType])}
-        </Badge>
-      ),
-    },
-    {
-      key: 'items',
-      header: t('orders.table.items'),
-      align: 'center',
-      render: (order) => <span className={styles.itemsCount}>{orderItemsCount(order)}</span>,
-    },
-    {
-      key: 'total',
-      header: t('orders.table.total'),
-      align: 'end',
-      render: (order) => (
-        <span className={styles.amount}>{formatCurrency(order.total, locale)}</span>
-      ),
-    },
-    {
-      key: 'status',
-      header: t('orders.table.status'),
-      render: (order) => <StatusBadge meta={orderStatusMeta[order.status]} />,
-    },
-    {
-      key: 'time',
-      header: t('orders.table.time'),
-      align: 'end',
-      render: (order) => {
-        const minutesAgo = orderMinutesAgo(order);
-        return (
-          <span className={styles.time}>
-            {minutesAgo === null ? '—' : formatRelativeMinutes(minutesAgo, locale)}
-          </span>
-        );
-      },
-    },
-    {
-      key: 'action',
-      header: '',
-      align: 'end',
-      render: (order) => (
-        <span style={{ display: 'flex', gap: 8 }}>
-        <IconButton label={t('orders.invoice')} onClick={(event) => { event.stopPropagation(); setInvoiceOrder(order); }}><Receipt size={16} /></IconButton>
-        <IconButton label={t('orders.print')} onClick={(event) => {
-          event.stopPropagation();
-          const receipt = document.getElementById('receipt-' + order.id);
-          if (receipt) printOrderElement(receipt);
-        }}><Printer size={16} /></IconButton>
-        <span hidden id={'receipt-' + order.id}><OrderReceipt order={order} /></span>
-        <IconButton
-          label={t('orders.table.view')}
-          size="sm"
-          onClick={(event) => {
-            event.stopPropagation();
-            setOpenedOrder(order);
-          }}
-        >
-          <Eye size={14} strokeWidth={1.8} aria-hidden="true" />
-        </IconButton></span>
-      ),
-    },
-  ];
 
   return (
     <div>
@@ -331,77 +239,33 @@ export default function OrdersPage() {
                 ]}
                 containerClassName={styles.select}
               />
+              <Input type="date" label={t('orders.dateFrom')} value={dateFrom} max={dateTo || undefined} onChange={(event) => setDateFrom(event.target.value)} />
+              <Input type="date" label={t('orders.dateTo')} value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} />
             </div>
 
-            <DataTable
-              columns={columns}
-              rows={visibleOrders}
-              rowKey={(order) => order.id}
-              caption={t('orders.title')}
-              onRowClick={(order) => setOpenedOrder(order)}
-              empty={
-                <EmptyState
-                  icon={<SearchX size={22} strokeWidth={1.8} aria-hidden="true" />}
-                  title={
-                    state.totalCount === 0 && !hasFilters
-                      ? t('orders.emptyTitle')
-                      : t('orders.noResultsTitle')
-                  }
-                  body={
-                    state.totalCount === 0 && !hasFilters
-                      ? t('orders.emptyBody')
-                      : t('orders.noResultsBody')
-                  }
-                  action={
-                    hasFilters ? (
-                      <Button variant="secondary" size="sm" onClick={clearFilters}>
-                        {t('orders.clearFilters')}
-                      </Button>
-                    ) : undefined
-                  }
+
+            <p className={styles.filterHint}>{t('orders.pageFilters')}</p>
+            {dateFrom && dateTo && dateFrom > dateTo && <p role="alert">{t('orders.dateInvalid')}</p>}
+            <div className={styles.cardGrid}>
+              {visibleOrders.map((order) => (
+                <OrderCard key={order.id} order={order}
+                  onOpen={() => setOpenedOrder(order)}
+                  onInvoice={() => setInvoiceOrder(order)}
+                  onPrint={() => {
+                    const receipt = document.getElementById('receipt-' + order.id);
+                    if (receipt) printOrderElement(receipt, 'ticket');
+                  }}
                 />
-              }
-              mobileCard={(order) => {
-                const name = order.customerName || t('orders.unknownCustomer');
-                const minutesAgo = orderMinutesAgo(order);
-                return (
-                  <div>
-                  <button
-                    type="button"
-                    className={styles.mobileOrder}
-                    onClick={() => setOpenedOrder(order)}
-                  >
-                    <span className={styles.mobileTop}>
-                      <span className={styles.orderId}>{searchDisplayId(order)}</span>
-                      <StatusBadge meta={orderStatusMeta[order.status]} />
-                    </span>
-                    <span className={styles.mobileMid}>
-                      <span>
-                        <Avatar name={name} tone={0} size="sm" />
-                        {name}
-                      </span>
-                      <Badge tone={ORDER_TYPE_TONE[order.orderType]}>
-                        {t(ORDER_TYPE_LABEL_KEY[order.orderType])}
-                      </Badge>
-                    </span>
-                    <span className={styles.mobileBottom}>
-                      <span className={styles.amount}>
-                        {formatCurrency(order.total, locale)}
-                      </span>
-                      <span className={styles.time}>
-                        {minutesAgo === null ? '—' : formatRelativeMinutes(minutesAgo, locale)}
-                      </span>
-                    </span>
-                  </button>
-                  <Button variant="secondary" icon={<Receipt size={16} />} onClick={() => setInvoiceOrder(order)}>{t('orders.invoice')}</Button>
-                  <Button variant="secondary" icon={<Printer size={16} />} onClick={() => {
-                    const element = document.getElementById('receipt-' + order.id);
-                    if (element) printOrderElement(element);
-                  }}>{t('orders.print')}</Button>
-                  </div>
-                );
-              }}
-            />
+              ))}
+            </div>
+            <div hidden>
+              {visibleOrders.map((order) => <div key={order.id} id={'receipt-' + order.id}><OrderReceipt order={order} variant="ticket" /></div>)}
+            </div>
+            {visibleOrders.length === 0 && <EmptyState
+              icon={<SearchX size={24} />} title={t(hasFilters ? 'orders.noResultsTitle' : 'orders.emptyTitle')}
+              body={t(hasFilters ? 'orders.noResultsBody' : 'orders.emptyBody')}
+              action={hasFilters ? <Button variant="secondary" onClick={clearFilters}>{t('orders.clearFilters')}</Button> : undefined}
+            />}
 
             {state.totalCount > 0 && (
               <Pagination
@@ -419,7 +283,8 @@ export default function OrdersPage() {
 
       {state.refreshError != null && <p role="status">{t('orders.refreshError')}</p>}
       {state.tableSyncError != null && <p role="alert">{t('orders.tableSyncError')}</p>}
-      {invoiceOrder && <OrderInvoice order={state.orders.find((order) => order.id === invoiceOrder.id) ?? invoiceOrder} onClose={() => setInvoiceOrder(null)} />}
+      {invoiceOrder && <OrderInvoice order={orders.find((order) => order.id === invoiceOrder.id) ?? state.trackedOrders[invoiceOrder.id] ?? invoiceOrder} onClose={() => setInvoiceOrder(null)} />}
+      {selectedOrder && !state.orders.some((order) => order.id === selectedOrder.id) && <p role="status">{t('orders.retained')}</p>}
       <OrderDrawer
         order={selectedOrder}
         updating={selectedOrder !== null && state.updatingId === selectedOrder.id}
