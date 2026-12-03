@@ -177,7 +177,6 @@ export default function LoginPage() {
                 height={40}
               />
             </div>
-            <p className={styles.miniCardFooter}>{t('login.miniCardFooter')}</p>
           </div>
         </div>
 

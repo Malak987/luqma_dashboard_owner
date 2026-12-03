@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { OwnerStoreScope } from '../../store/domain/ownership';
 import { getTables, setTableActive } from '../../tables/api/table.api';
-import { getOrders, updateOrderStatus } from '../api/order.api';
+import { assignOrderDriver, getOrders, updateOrderStatus } from '../api/order.api';
 import { OrdersCubit, type OrdersRepository, type OrdersState } from './ordersCubit';
 
 const defaultRepository: OrdersRepository = {
@@ -12,8 +12,10 @@ const defaultRepository: OrdersRepository = {
     if (table.isActive) await setTableActive(scope, tableId, false);
   },
   getOrders: (scope, query, signal) => getOrders(scope, query, signal),
-  updateOrderStatus: (scope, id, status, signal) =>
-    updateOrderStatus(scope, id, status, signal),
+  updateOrderStatus: (scope, id, status, signal, deliveryDriverId) =>
+    updateOrderStatus(scope, id, status, signal, deliveryDriverId),
+  assignDriver: (scope, id, currentStatus, deliveryDriverId, signal) =>
+    assignOrderDriver(scope, id, currentStatus, deliveryDriverId, signal),
 };
 
 /**

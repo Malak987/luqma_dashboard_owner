@@ -3,12 +3,26 @@ import type { OrderStatus, OrderType } from './orderStatus';
 /** One line of an order as shown in the table and the details drawer. */
 export interface OrderLine {
   name: string;
+  /** Menu item photo URL when the API provides one (cashier-friendly). */
+  imageUrl?: string | null;
+  /** Menu item id, used to look up the photo when the order omits it. */
+  menuItemId?: string | null;
   nameAr?: string | null;
   nameEn?: string | null;
   quantity: number;
   unitPrice: number | null;
   addons?: { nameAr: string; nameEn: string; price: number }[];
   optionId?: string | null;
+  optionNameAr?: string | null;
+  optionNameEn?: string | null;
+}
+
+/** Delivery driver assigned to an order, as returned by the Order API. */
+export interface AssignedDriver {
+  id: string;
+  name: string;
+  phoneNumber: string | null;
+  motorcycleNumber: string | null;
 }
 
 /**
@@ -33,8 +47,15 @@ export interface Order {
   tableId?: string | null;
   tableName?: string | null;
   commissionAmount?: number | null;
+  /** Platform (Luqma) commission percentage snapshot stored on the order. */
+  commissionRate?: number | null;
+  /** Whether Luqma has already collected this order's commission. */
+  isCommissionCollected?: boolean | null;
   orderType: OrderType;
   status: OrderStatus;
+  /** Driver assigned through UpdateStatus `deliveryDriverId`, when the API returns one. */
+  deliveryDriverId?: string | null;
+  deliveryDriver?: AssignedDriver | null;
   lines: OrderLine[];
   subtotal: number | null;
   deliveryFee: number | null;
@@ -82,6 +103,8 @@ export function orderMatchesSearch(order: Order, search: string): boolean {
     order.id,
     order.orderNumber ?? '',
     order.customerName,
+    order.customerPhone ?? '',
+    order.deliveryDriver?.name ?? '',
     order.address ?? '',
     order.notes ?? '',
     ...order.lines.flatMap((line) => [line.name, line.nameAr ?? '', line.nameEn ?? '']),
@@ -109,10 +132,20 @@ export function sortOrdersNewestFirst(orders: Order[]): Order[] {
 
 export function orderMapsUrl(order: Order): string | null {
   const { latitude, longitude } = order;
-  if (typeof latitude !== 'number' || typeof longitude !== 'number' ||
-      !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-      Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
-  return `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
+  if (
+    typeof latitude === 'number' && typeof longitude === 'number' &&
+    Number.isFinite(latitude) && Number.isFinite(longitude) &&
+    Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
+  ) {
+    return `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
+  }
+  // No coordinates: fall back to searching by the address text itself, so
+  // the QR code is still generated whenever address details are available.
+  const address = order.address?.trim();
+  if (address && address.length >= 3 && !/^[0-9a-f-]{32,}$/i.test(address)) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+  }
+  return null;
 }
 
 export function filterOrdersByDate(orders: Order[], from: string, to: string): Order[] {

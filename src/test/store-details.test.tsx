@@ -435,19 +435,21 @@ describe('Dashboard restaurant identity and menu category UI', () => {
     expect(htmlAr).not.toContain('حذف');
   });
 
-  it('clearly marks Overview sample analytics and orders as sample data in both English and Arabic', () => {
+  it('renders a real-data Overview with a working export action and no sample-data markers', () => {
     const htmlEn = renderWithProviders(createElement(OverviewPage), { locale: 'en' });
     expect(htmlEn).toContain('Nile Grill House');
-    expect(htmlEn).toContain('Sample analytics &amp; orders preview');
-    expect(htmlEn).toContain('Sample data');
-    expect(htmlEn).not.toContain('href="/orders"');
+    expect(htmlEn).toContain('Export report');
+    expect(htmlEn).toContain('Loading your restaurant data');
+    expect(htmlEn).not.toContain('Sample data');
+    expect(htmlEn).not.toContain('Sample analytics');
+    expect(htmlEn).not.toContain('Active restaurants');
+    expect(htmlEn).not.toContain('Top restaurants');
     expect(htmlEn).not.toContain(storeId);
 
     const htmlAr = renderWithProviders(createElement(OverviewPage), { locale: 'ar' });
     expect(htmlAr).toContain('مطعم النيل للمشويات');
-    expect(htmlAr).toContain('معاينة تجريبية للتحليلات والطلبات');
-    expect(htmlAr).toContain('بيانات تجريبية');
-    expect(htmlAr).not.toContain('href="/orders"');
+    expect(htmlAr).not.toContain('بيانات تجريبية');
+    expect(htmlAr).not.toContain('معاينة تجريبية');
     expect(htmlAr).not.toContain(storeId);
   });
 

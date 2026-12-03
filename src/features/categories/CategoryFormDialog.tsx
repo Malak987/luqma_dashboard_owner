@@ -8,6 +8,7 @@ import { Switch } from '../../components/ui/Primitives';
 import { useI18n } from '../../i18n/context';
 import { ApiError } from '../../lib/api/errors';
 import { resolveAssetUrl } from '../../lib/api/media';
+import { validateImageFile } from '../../lib/api/upload';
 import { uploadMenuCategoryIcon } from '../menuCategories/api/menuCategory.api';
 import type { MenuCategoryData, MenuCategoryInput } from '../menuCategories/api/menuCategory.types';
 import type { OwnerStoreScope } from '../store/domain/ownership';
@@ -102,6 +103,12 @@ export function CategoryFormDialog({
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || uploading || submittingRef.current) {
+      return;
+    }
+
+    const problem = validateImageFile(file);
+    if (problem) {
+      setUploadError(t(problem === 'too-large' ? 'upload.imageSizeError' : 'upload.imageTypeError'));
       return;
     }
 

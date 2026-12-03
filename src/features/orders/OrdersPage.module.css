@@ -229,3 +229,122 @@
   .cardGrid { grid-template-columns: 1fr; padding: 12px; }
   .toolbar > * { flex: 1 1 140px; }
 }
+
+/* ---- Orders workspace: list 1fr / details 2fr split ---- */
+.workspace {
+  display: grid;
+  gap: 18px;
+  align-items: start;
+}
+
+.workspace[data-open] {
+  grid-template-columns: minmax(290px, 1fr) 2fr;
+}
+
+.workspace[data-open] .cardGrid {
+  grid-template-columns: 1fr;
+}
+
+.detailsPane {
+  position: sticky;
+  top: 14px;
+  max-height: calc(100vh - 28px);
+  overflow-y: auto;
+}
+
+.orderCard[data-selected] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft, rgba(0, 0, 0, 0.07)), 0 8px 26px #0000000d;
+}
+
+@media (max-width: 1023px) {
+  .workspace[data-open] {
+    grid-template-columns: 1fr;
+  }
+
+  /* On small screens the opened order takes the full page; the list returns via Back. */
+  .workspace[data-open] .tableCard {
+    display: none;
+  }
+
+  .detailsPane {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+.quickFilters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.toolbar {
+  row-gap: 12px;
+}
+
+/* ---- Distinct order cards: neon status frame + big type watermark ---- */
+.orderCard {
+  position: relative;
+  border: 1.5px solid color-mix(in srgb, var(--order-neon, var(--border)) 65%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--order-neon, transparent) 35%, transparent),
+    0 10px 26px -12px color-mix(in srgb, var(--order-neon, transparent) 55%, transparent);
+  overflow: hidden;
+}
+
+.orderCard:hover {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--order-neon, transparent) 60%, transparent),
+    0 14px 32px -10px color-mix(in srgb, var(--order-neon, transparent) 65%, transparent);
+}
+
+.orderCard[data-selected] {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--order-neon, transparent) 75%, transparent),
+    0 16px 36px -10px color-mix(in srgb, var(--order-neon, transparent) 70%, transparent);
+}
+
+.typeWatermark {
+  position: absolute;
+  inset-block-start: 34px;
+  inset-inline-end: 6px;
+  color: color-mix(in srgb, var(--order-neon, var(--border)) 26%, transparent);
+  pointer-events: none;
+  transform: rotate(-8deg);
+}
+
+.cardRefGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sequenceBadge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 27px;
+  height: 27px;
+  padding-inline: 6px;
+  border-radius: 999px;
+  background: var(--order-neon, var(--primary));
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 14px -2px color-mix(in srgb, var(--order-neon, transparent) 70%, transparent);
+}
+
+.typeChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--order-neon, var(--border)) 14%, transparent);
+  color: var(--heading);
+  font-weight: 700;
+}

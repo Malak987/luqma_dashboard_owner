@@ -198,11 +198,28 @@ export function adaptMockOrderStatus(value: string): OrderStatus {
   }
 }
 
+/**
+ * A delivery driver may only be assigned while a delivery order is Ready
+ * (OrderStatus 3). The assignment reuses PUT /api/Order/UpdateStatus/{id}
+ * with the current status plus `deliveryDriverId`, so assigning a driver
+ * never moves or loses the order status.
+ */
+export function canAssignDeliveryDriver(status: OrderStatus, type: OrderType): boolean {
+  return type === 'delivery' && status === 'ready';
+}
+
 export function allowedOwnerStatuses(status: OrderStatus, type: OrderType): OrderStatus[] {
   if (isTerminalOrderStatus(status)) return [];
-  const current = ORDER_STATUS_FLOW.indexOf(status);
-  return ORDER_STATUSES.filter((candidate) =>
-    (candidate === 'cancelled' && status === 'pending') ||
-    (ORDER_STATUS_FLOW.indexOf(candidate) > current && (type === 'delivery' || candidate !== 'on_the_way')),
-  );
+  const allowed: OrderStatus[] = [];
+  // Sequential lifecycle only: the Owner moves an order exactly one step
+  // forward at a time (pending → confirmed → preparing → ready → …).
+  // Jumping straight to Ready/Delivered is not allowed. The full saved
+  // lifecycle lives in docs/api/order-status-flow.md.
+  const next = getNextOrderStatus(status, type);
+  if (next) allowed.push(next);
+  // The Owner may cancel (status 6) at any point before the order goes
+  // out for delivery; once dispatched or delivered it can no longer be
+  // cancelled from the dashboard.
+  if (status !== 'on_the_way') allowed.push('cancelled');
+  return allowed;
 }

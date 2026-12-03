@@ -33,20 +33,38 @@ export function BrandAnimation({ className }: BrandAnimationProps) {
         ? () => import('../../assets/brand/lottie/luqma-logo-dark.json')
         : () => import('../../assets/brand/lottie/luqma-logo-light.json');
 
-    load()
-      .then((module) => {
-        if (active) {
-          setAnimationData(module.default);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setAnimationData(null);
-        }
-      });
+    const start = () => {
+      load()
+        .then((module) => {
+          if (active) {
+            setAnimationData(module.default);
+          }
+        })
+        .catch(() => {
+          if (active) {
+            setAnimationData(null);
+          }
+        });
+    };
 
+    // The animation is decorative and heavy (~470 KB of player + data): the
+    // static logo paints instantly, and the animation only loads once the
+    // browser is idle so it never competes with the first paint.
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+    if (typeof idleWindow.requestIdleCallback === 'function') {
+      const handle = idleWindow.requestIdleCallback(start, { timeout: 2500 });
+      return () => {
+        active = false;
+        idleWindow.cancelIdleCallback?.(handle);
+      };
+    }
+    const timer = window.setTimeout(start, 1200);
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
   }, [enabled, theme]);
 

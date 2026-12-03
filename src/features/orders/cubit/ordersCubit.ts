@@ -1,7 +1,14 @@
 import { ApiError } from '../../../lib/api/errors';
+import { sameUuid } from '../../../lib/uuid';
+import type { DeliveryDriverData } from '../../deliveryDrivers/api/deliveryDriver.types';
 import type { OwnerStoreScope } from '../../store/domain/ownership';
 import { sortOrdersNewestFirst, type Order } from '../domain/order';
-import { allowedOwnerStatuses, type OrderStatus, type OrderType } from '../domain/orderStatus';
+import {
+  allowedOwnerStatuses,
+  canAssignDeliveryDriver,
+  type OrderStatus,
+  type OrderType,
+} from '../domain/orderStatus';
 import type { OrdersPageResult, OrdersQuery } from '../api/order.types';
 
 export const ORDERS_DEFAULT_PAGE_SIZE = 10;
@@ -69,6 +76,19 @@ export interface OrdersRepository {
     scope: OwnerStoreScope | null | undefined,
     id: string,
     status: OrderStatus,
+    signal?: AbortSignal,
+    deliveryDriverId?: string | null,
+  ): Promise<Order | void>;
+  /**
+   * Assigns a restaurant driver to a Ready delivery order via UpdateStatus
+   * with the current status + `deliveryDriverId`. Optional in the port so
+   * test doubles stay valid; the production repository always provides it.
+   */
+  assignDriver?(
+    scope: OwnerStoreScope | null | undefined,
+    id: string,
+    currentStatus: OrderStatus,
+    deliveryDriverId: string,
     signal?: AbortSignal,
   ): Promise<Order | void>;
 }
@@ -284,14 +304,29 @@ export class OrdersCubit {
    * The local list is updated only after the API confirms success; when the
    * active status filter no longer matches, the order leaves the list.
    * Returns true on success so the UI can toast accordingly.
+   *
+   * Verified live backend rule (2026-12-03): accepting a delivery order
+   * (Pending → Confirmed) is rejected with HTTP 400 unless a
+   * `deliveryDriverId` of the same store is sent in the same request
+   * ("يجب اختيار سائق التوصيل عند قبول طلب التوصيل"). Pass `driver` for that
+   * transition so acceptance and assignment happen atomically. Later
+   * transitions keep the already-assigned driver automatically.
    */
-  async updateStatus(id: string, status: OrderStatus): Promise<boolean> {
+  async updateStatus(
+    id: string,
+    status: OrderStatus,
+    driver?: DeliveryDriverData,
+  ): Promise<boolean> {
     const scope = this.scope;
     if (!scope || this.state.updatingId !== null) {
       return false;
     }
     const current = this.state.orders.find((order) => order.id === id);
     if (!current || !allowedOwnerStatuses(current.status, current.orderType).includes(status)) return false;
+    if (driver) {
+      if (!driver.isActive) return false;
+      if (driver.storeId && !sameUuid(driver.storeId, scope.storeId)) return false;
+    }
     this.controller?.abort();
     this.controller = null;
     this.requestId += 1;
@@ -299,7 +334,9 @@ export class OrdersCubit {
     this.emit({ updatingId: id, updateError: null });
 
     try {
-      const updated = await this.repository.updateOrderStatus(scope, id, status);
+      const updated = await this.repository.updateOrderStatus(
+        scope, id, status, undefined, driver?.id ?? current.deliveryDriverId ?? undefined,
+      );
       if (this.scopeRevision !== scopeRevision) {
         return false;
       }
@@ -327,6 +364,84 @@ export class OrdersCubit {
         }
       }
       if (this.scopeRevision === scopeRevision) this.emit({ updatingId: null });
+      return true;
+    } catch (caught) {
+      if (this.scopeRevision === scopeRevision) {
+        this.emit({ updatingId: null, updateError: caught });
+      }
+      return false;
+    }
+  }
+
+  /**
+   * Assigns one of this restaurant's drivers to a Ready delivery order.
+   * Client-side guards mirror the backend rules (order Ready + delivery,
+   * driver active and belonging to the verified store scope); the backend
+   * remains the authority for availability and ownership, and the order is
+   * only updated locally after it confirms. The order status is preserved:
+   * the request carries the current Ready status together with the driver.
+   * `isActive` is treated strictly as the driver's administrative activation
+   * flag — never as proof that the driver is available.
+   */
+  async assignDriver(id: string, driver: DeliveryDriverData): Promise<boolean> {
+    const scope = this.scope;
+    if (!scope || this.state.updatingId !== null || !this.repository.assignDriver) {
+      return false;
+    }
+    const current =
+      this.state.orders.find((order) => order.id === id) ?? this.state.trackedOrders[id];
+    if (!current || !canAssignDeliveryDriver(current.status, current.orderType)) {
+      return false;
+    }
+    if (!driver.isActive) {
+      return false;
+    }
+    if (driver.storeId && !sameUuid(driver.storeId, scope.storeId)) {
+      return false;
+    }
+    this.controller?.abort();
+    this.controller = null;
+    this.requestId += 1;
+    const scopeRevision = this.scopeRevision;
+    this.emit({ updatingId: id, updateError: null });
+
+    try {
+      const result = await this.repository.assignDriver(scope, id, current.status, driver.id);
+      if (this.scopeRevision !== scopeRevision) {
+        return false;
+      }
+      const confirmed: Order = result ?? {
+        ...current,
+        deliveryDriverId: driver.id,
+        deliveryDriver: {
+          id: driver.id,
+          name: driver.name,
+          phoneNumber: driver.phoneNumber || null,
+          motorcycleNumber: driver.motorcycleNumber || null,
+        },
+      };
+      if (confirmed.status !== current.status) {
+        this.emit({ updatingId: null, updateError: new Error('Driver assignment changed the order status.') });
+        return false;
+      }
+      const merged: Order = {
+        ...confirmed,
+        deliveryDriverId: confirmed.deliveryDriverId ?? driver.id,
+        deliveryDriver: confirmed.deliveryDriver ?? {
+          id: driver.id,
+          name: driver.name,
+          phoneNumber: driver.phoneNumber || null,
+          motorcycleNumber: driver.motorcycleNumber || null,
+        },
+      };
+      this.emit({
+        orders: this.state.orders.map((order) => (order.id === id ? merged : order)),
+        trackedOrders: this.state.trackedOrders[id]
+          ? { ...this.state.trackedOrders, [id]: merged }
+          : this.state.trackedOrders,
+        updatingId: null,
+        updateError: null,
+      });
       return true;
     } catch (caught) {
       if (this.scopeRevision === scopeRevision) {

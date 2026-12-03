@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Banknote, ReceiptText, RefreshCw, SearchX, ShoppingBag } from 'lucide-react';
 import { useI18n } from '../../i18n/context';
 import { useToast } from '../../components/feedback/ToastContext';
@@ -27,7 +28,9 @@ import {
 import { OrderInvoice, OrderReceipt } from './OrderInvoice';
 import { printOrderElement } from './printOrder';
 import { OrderCard } from './OrderCard';
-import { OrderDrawer } from './OrderDrawer';
+import { OrderDetailsPanel } from './OrderDetails';
+import type { DeliveryDriverData } from '../deliveryDrivers/api/deliveryDriver.types';
+import { useTableTimers } from '../tables/ui/useTableTimers';
 import styles from './OrdersPage.module.css';
 
 const STATUS_TAB_LABEL_KEY: Record<OrderStatus, 'orders.tabPending' | 'orders.tabConfirmed' | 'orders.tabPreparing' | 'orders.tabReady' | 'orders.tabOnTheWay' | 'orders.tabDelivered' | 'orders.tabCancelled'> = {
@@ -57,6 +60,14 @@ function OrdersContent() {
   const { toast } = useToast();
   const { scope, store } = useStore();
   const { state, cubit } = useOrdersCubit(scope);
+  const [searchParams] = useSearchParams();
+  const { startTimer: startTableTimer } = useTableTimers(scope?.storeId);
+
+  // Global topbar search lands here as ?q=… and drives the orders search.
+  const searchQueryParam = searchParams.get('q');
+  useEffect(() => {
+    if (searchQueryParam !== null) cubit.setSearch(searchQueryParam);
+  }, [searchQueryParam, cubit]);
   const orders = useMemo(() => state.orders.map((order) => ({
     ...order, storeNameAr: order.storeNameAr || store?.nameAr,
     storeNameEn: order.storeNameEn || store?.nameEn,
@@ -102,9 +113,43 @@ function OrdersContent() {
     cubit.setOrderTypeFilter('all');
   };
 
-  const handleUpdateStatus = async (id: string, status: OrderStatus): Promise<boolean> => {
-    const ok = await cubit.updateStatus(id, status);
+  const todayKey = (() => {
+    const now = new Date();
+    return [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-');
+  })();
+  const isTodayFilter = dateFrom === todayKey && dateTo === todayKey;
+  const showTodayOrders = () => {
+    setDateFrom(todayKey);
+    setDateTo(todayKey);
+  };
+
+  const handleUpdateStatus = async (
+    id: string,
+    status: OrderStatus,
+    driver?: DeliveryDriverData,
+  ): Promise<boolean> => {
+    const target = orders.find((order) => order.id === id);
+    const ok = await cubit.updateStatus(id, status, driver);
     toast(ok ? t('orders.updateSuccess') : t('orders.updateError'), ok ? 'success' : 'error');
+    if (ok && status === 'delivered' && target?.orderType === 'dine_in' && target.tableId) {
+      // The table stays unavailable for 30 more minutes, then the watcher
+      // re-activates it on the backend automatically.
+      startTableTimer(target.tableId, id, 30);
+      toast(t('tables.timerStartedAuto'), 'info');
+    }
+    return ok;
+  };
+
+  const handleAssignDriver = async (id: string, driver: DeliveryDriverData): Promise<boolean> => {
+    const ok = await cubit.assignDriver(id, driver);
+    toast(
+      ok ? t('orders.driverAssignSuccess') : t('orders.driverAssignError'),
+      ok ? 'success' : 'error',
+    );
     return ok;
   };
 
@@ -215,6 +260,7 @@ function OrdersContent() {
             />
           </div>
 
+          <div className={styles.workspace} data-open={selectedOrder ? true : undefined}>
           <Panel padded={false} className={styles.tableCard}>
             <div className={styles.toolbar}>
               <SearchBox
@@ -241,14 +287,29 @@ function OrdersContent() {
               />
               <Input type="date" label={t('orders.dateFrom')} value={dateFrom} max={dateTo || undefined} onChange={(event) => setDateFrom(event.target.value)} />
               <Input type="date" label={t('orders.dateTo')} value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} />
+              <div className={styles.quickFilters}>
+                <Button
+                  variant={isTodayFilter ? 'primary' : 'secondary'}
+                  size="sm"
+                  aria-pressed={isTodayFilter}
+                  onClick={showTodayOrders}
+                >
+                  {t('orders.today')}
+                </Button>
+                {hasFilters && (
+                  <Button variant="ghost" size="sm" onClick={clearFilters}>
+                    {t('orders.clearFilters')}
+                  </Button>
+                )}
+              </div>
             </div>
 
 
             <p className={styles.filterHint}>{t('orders.pageFilters')}</p>
             {dateFrom && dateTo && dateFrom > dateTo && <p role="alert">{t('orders.dateInvalid')}</p>}
             <div className={styles.cardGrid}>
-              {visibleOrders.map((order) => (
-                <OrderCard key={order.id} order={order}
+              {visibleOrders.map((order, index) => (
+                <OrderCard key={order.id} order={order} sequence={(state.pageNumber - 1) * state.pageSize + index + 1} selected={selectedOrder?.id === order.id}
                   onOpen={() => setOpenedOrder(order)}
                   onInvoice={() => setInvoiceOrder(order)}
                   onPrint={() => {
@@ -278,6 +339,19 @@ function OrdersContent() {
               />
             )}
           </Panel>
+
+          {selectedOrder && (
+            <Panel className={styles.detailsPane}>
+              <OrderDetailsPanel
+                order={selectedOrder}
+                updating={state.updatingId === selectedOrder.id}
+                onClose={() => setOpenedOrder(null)}
+                onUpdateStatus={handleUpdateStatus}
+                onAssignDriver={handleAssignDriver}
+              />
+            </Panel>
+          )}
+          </div>
         </>
       )}
 
@@ -285,12 +359,6 @@ function OrdersContent() {
       {state.tableSyncError != null && <p role="alert">{t('orders.tableSyncError')}</p>}
       {invoiceOrder && <OrderInvoice order={orders.find((order) => order.id === invoiceOrder.id) ?? state.trackedOrders[invoiceOrder.id] ?? invoiceOrder} onClose={() => setInvoiceOrder(null)} />}
       {selectedOrder && !state.orders.some((order) => order.id === selectedOrder.id) && <p role="status">{t('orders.retained')}</p>}
-      <OrderDrawer
-        order={selectedOrder}
-        updating={selectedOrder !== null && state.updatingId === selectedOrder.id}
-        onClose={() => setOpenedOrder(null)}
-        onUpdateStatus={handleUpdateStatus}
-      />
     </div>
   );
 }

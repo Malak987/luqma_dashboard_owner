@@ -11,6 +11,7 @@ import { getStoreMainCategory, getStoreName } from '../store/domain/store';
 import { useStore } from '../store/session/context';
 import { StoreLogo } from '../store/ui/StoreLogo';
 import { navigation } from './navigation';
+import { prefetchRoute } from './routePrefetch';
 import { useAuthenticatedSession, useSession } from '../auth/session/context';
 import styles from './Sidebar.module.css';
 
@@ -64,6 +65,8 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                       to={item.to}
                       end={item.end}
                       onClick={onClose}
+                      onMouseEnter={() => prefetchRoute(item.to)}
+                      onFocus={() => prefetchRoute(item.to)}
                       className={({ isActive }) =>
                         cx(styles.navItem, isActive && styles.navItemActive)
                       }

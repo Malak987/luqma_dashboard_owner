@@ -8,6 +8,7 @@ import {
   type OwnerStoreScope,
 } from '../domain/ownership';
 import { mapOwnerStore, type OwnerStore } from '../domain/store';
+import { mapStoreRatingsPage, type StoreRatingsPage } from '../domain/storeRating';
 import type {
   OwnerStoreUpdateRequest,
   PriceLevel,
@@ -67,6 +68,39 @@ export async function getStoreById(
   }
 
   return mapOwnerStore(response.data, verifiedScope);
+}
+
+/**
+ * GET /api/Store/Ratings/{id}?pageNumber=&pageSize= — customer ratings and
+ * comments for the authenticated Owner's own restaurant only. The store id
+ * always comes from the verified Login scope, never from user input, and
+ * ratings belonging to another store are dropped by the mapper.
+ */
+export async function getStoreRatings(
+  scope: OwnerStoreScope | null | undefined,
+  pageNumber = 1,
+  pageSize = 10,
+  signal?: AbortSignal,
+): Promise<StoreRatingsPage> {
+  const verifiedScope = requireOwnerStoreScope(scope);
+  if (!Number.isInteger(pageNumber) || pageNumber < 1 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+    throw new ApiError('invalid-request', 'Ratings pagination is invalid.');
+  }
+  const query = new URLSearchParams({
+    pageNumber: String(pageNumber),
+    pageSize: String(pageSize),
+  });
+  const response = await apiRequest<unknown>(
+    `/api/Store/Ratings/${verifiedScope.storeId}?${query.toString()}`,
+    { signal },
+  );
+  if (!isApiEnvelope(response)) {
+    throw new ApiError('invalid-response', 'Ratings returned an invalid envelope.');
+  }
+  if (!response.isSucceeded) {
+    throw new ApiError('business', 'Ratings request failed.');
+  }
+  return mapStoreRatingsPage(response.data, verifiedScope, { pageNumber, pageSize });
 }
 
 function invalidStoreUpdate(): ApiError {

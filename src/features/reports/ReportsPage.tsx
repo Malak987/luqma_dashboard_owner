@@ -47,7 +47,6 @@ export default function ReportsPage() {
         eyebrow={t('reports.eyebrow')}
         title={t('reports.title')}
         description={t('reports.subtitle')}
-        meta={<Badge tone="accent">{t('common.sampleData')}</Badge>}
         actions={
           <>
             <SegmentedControl
@@ -206,7 +205,6 @@ export default function ReportsPage() {
             );
           })}
         </div>
-        <p className={styles.sampleNote}>{t('reports.sampleNote')}</p>
       </SectionCard>
     </div>
   );

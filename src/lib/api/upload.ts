@@ -7,9 +7,40 @@ function invalidUploadFile(): ApiError {
   return new ApiError('invalid-request', 'The selected file is invalid.');
 }
 
+/** Raster image types the backend accepts; SVG is excluded on purpose. */
+export const ALLOWED_IMAGE_TYPES: ReadonlySet<string> = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+]);
+
+/** Sanity cap so a huge file is rejected before it leaves the browser. */
+export const MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+export type ImageFileProblem = 'invalid-type' | 'too-large';
+
 /**
- * Creates the documented multipart payload without imposing undocumented file
- * type or size limits. The backend remains responsible for those constraints.
+ * Client-side upload guard (defense in depth — the backend validates too).
+ * Rejects non-raster files such as SVG, which can carry script when it is
+ * later served or opened directly, and oversized files.
+ */
+export function validateImageFile(file: unknown): ImageFileProblem | null {
+  if (typeof File === 'undefined' || !(file instanceof File)) {
+    return 'invalid-type';
+  }
+  if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+    return 'invalid-type';
+  }
+  if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
+    return 'too-large';
+  }
+  return null;
+}
+
+/**
+ * Creates the documented multipart payload. Callers go through
+ * `validateImageFile` first (raster types + size cap); the backend enforces
+ * the same type rules authoritatively.
  */
 export function createFileFormData(file: unknown): FormData {
   if (typeof File === 'undefined' || !(file instanceof File)) {
@@ -88,6 +119,9 @@ export async function uploadMultipartFile(
   file: unknown,
   signal?: AbortSignal,
 ): Promise<string | undefined> {
+  if (validateImageFile(file) !== null) {
+    throw invalidUploadFile();
+  }
   const response = await apiRequest<unknown>(path, {
     method: 'POST',
     body: createFileFormData(file),

@@ -1,18 +1,19 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { Info } from 'lucide-react';
 import { useI18n } from '../../i18n/context';
 import { useBodyScrollLock, useEscapeKey, useMediaQuery } from '../../lib/hooks';
-import { useToast } from '../../components/feedback/ToastContext';
 import { PageSkeleton } from '../../app/PageSkeleton';
 import { ErrorBoundary, RouteErrorFallback } from '../../app/ErrorBoundary';
+import { NotificationsProvider } from '../notifications/NotificationsProvider';
+import { TableTimerWatcher } from '../tables/ui/TableTimerWatcher';
+import { PromoExpiryWatcher } from '../advertisements/ui/PromoExpiryWatcher';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
+import { prefetchRouteWhenIdle } from './routePrefetch';
 import styles from './DashboardLayout.module.css';
 
 export function DashboardLayout() {
   const { t } = useI18n();
-  const { toast } = useToast();
   const location = useLocation();
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -26,6 +27,12 @@ export function DashboardLayout() {
     window.scrollTo(0, 0);
     mainRef.current?.focus();
   }, [location.pathname]);
+
+  // Orders is the most-visited page: warm its chunk while the browser is
+  // idle so opening it later is instant, at zero cost to the first paint.
+  useEffect(() => {
+    prefetchRouteWhenIdle('/orders');
+  }, []);
 
   useEffect(() => {
     if (!sidebarOpen || isDesktop) {
@@ -76,6 +83,9 @@ export function DashboardLayout() {
   }, [isDesktop]);
 
   return (
+    <NotificationsProvider>
+    <TableTimerWatcher />
+    <PromoExpiryWatcher />
     <div className={styles.app}>
       <a className="skip-link" href="#main-content">
         {t('a11y.skipToContent')}
@@ -96,11 +106,6 @@ export function DashboardLayout() {
       <div className={styles.main}>
         <Topbar onOpenMenu={() => setSidebarOpen(true)} />
 
-        <div className={styles.dataNotice} role="status">
-          <Info size={14} strokeWidth={1.8} aria-hidden="true" />
-          <p>{t('integration.demoNotice')}</p>
-        </div>
-
         <main ref={mainRef} id="main-content" className={styles.content} tabIndex={-1}>
           <ErrorBoundary fallback={<RouteErrorFallback />}>
             <Suspense fallback={<PageSkeleton />}>
@@ -112,17 +117,25 @@ export function DashboardLayout() {
         </main>
 
         <footer className={styles.footer}>
-          <p>{t('footer.preview')}</p>
-          <button
-            type="button"
-            className={styles.footerLink}
-            onClick={() => toast(t('footer.helpToast'))}
-          >
-            {t('footer.help')}
-          </button>
+          <p>
+            {t('footer.support')}:{' '}
+            <a className={styles.footerLink} href="tel:+201555631439">
+              <bdi>01555631439</bdi>
+            </a>{' '}
+            ·{' '}
+            <a
+              className={styles.footerLink}
+              href="https://wa.me/201555631439"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t('footer.whatsapp')}
+            </a>
+          </p>
           <p className={styles.copyright}>{t('footer.rights')}</p>
         </footer>
       </div>
     </div>
+    </NotificationsProvider>
   );
 }

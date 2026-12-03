@@ -1,6 +1,9 @@
 # Owner Orders implementation
 
-Updated after fetching main at 9a4d43d on 2026-12-02.
+Updated after fetching main at 9a4d43d on 2026-12-02. Driver assignment via
+`UpdateStatus.deliveryDriverId`, the split-view order details (1:2 on desktop,
+full page on small screens), the horizontal status timeline, and
+`GET /api/Store/Ratings/{id}` integration were added on 2026-12-03.
 
 ## Sources
 
@@ -33,7 +36,8 @@ These are proposed additions or changes, not implemented API routes.
 | Owner party reads | Account/GetUserById and Address/GetById exist, without response schemas | Confirm scoped Owner authorization and publish customer/address response DTOs. Alternatively include only authorized customer/address fields directly on OrderDto. |
 | Global sorting/date search | GetAll has pageNumber/pageSize/status/orderType | Guarantee createdDateTime descending before pagination, and document server date/search parameters if cross-page filtering is required. |
 | Fresh open details | No documented Order/GetById | Add an owner-scoped detail read returning the complete current OrderDto, including authorization and response schema. |
-| Driver assignment | Driver registry exposes isActive only. OrderDto has no assigned driver | Add an availability read with actual availability semantics and an assignment operation, e.g. proposed PUT /api/Order/AssignDriver/{id}, body {driverId}, returning updated OrderDto with assigned driver details. Server must enforce Ready, driver/store ownership and concurrency. |
+| Driver assignment | **Resolved & verified live (2026-12-03):** the live Swagger `UpdateOrderStatusRequest` carries a nullable `deliveryDriverId`. Stronger than first assumed, the deployed backend **requires** it when accepting a delivery order: `PUT /api/Order/UpdateStatus/{id}` with `{status: 1}` alone returns HTTP 400 `يجب اختيار سائق التوصيل عند قبول طلب التوصيل`. Sending `{status: 1, deliveryDriverId}` succeeds and returns the full OrderDto including a nested `deliveryDriver {id, name, phoneNumber, motorcycleNumber}`; later transitions (2, 3, 4) succeed without resending it and keep the driver. Dashboard flow: pick one of the store's active drivers while Pending, accept+assign atomically, optionally re-assign at Ready with `{status: 3, deliveryDriverId}`. | Backend remains the authority for driver/store ownership and availability (the frontend never treats `isActive` as availability). |
+| Customer address on orders | **Verified live (2026-12-03):** OrderDto carries only `addressId` — no address text or coordinates. `GET /api/Address/GetById/{addressId}` with an Owner token returns HTTP 404 (`العنوان غير موجود`) because the address is ownership-scoped to the customer, so the dashboard cannot display the exact delivery address or location QR today. `GET /api/Account/GetUserById/{userId}` does work for Owner and supplies customer name + phone. | Include a delivery-address snapshot on OrderDto (`title`, `district`, `city`, `details`, `latitude`, `longitude`) **or** authorize the store Owner to read the address attached to their own store's orders. Until then the UI shows the customer phone and an explicit note instead of a fabricated address. |
 | Backward transitions | Supplied contract explicitly reports backend allows nonterminal jumps/backtracking | Update existing PUT /api/Order/UpdateStatus/{id}, body {status}, to reject backward transitions and cancellation after confirmation. Return current OrderDto on success and a documented conflict response on stale state. |
 | Reservation consistency | Confirmation and Tables/SetActive are separate requests | Perform confirmation and table reservation atomically with idempotency/concurrency control. Publish an explicit completion/release policy. |
 | Historical timeline | Only current status is returned | Supply actual transition history. Current timeline depicts inferred lifecycle position and labels that limitation. |

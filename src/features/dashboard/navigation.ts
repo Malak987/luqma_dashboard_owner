@@ -2,9 +2,12 @@ import {
   Armchair,
   Bike,
   LayoutDashboard,
+  Megaphone,
   Settings,
   ShoppingBag,
+  Star,
   Tags,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import type { TranslationKey } from '../../i18n/en';
@@ -35,6 +38,9 @@ export const navigation: NavGroup[] = [
     titleKey: 'nav.section.operations',
     items: [
       { to: '/orders', labelKey: 'orders.title', icon: ShoppingBag },
+      { to: '/ratings', labelKey: 'nav.ratings', icon: Star },
+      { to: '/commission', labelKey: 'nav.commission', icon: Wallet },
+      { to: '/advertisements', labelKey: 'nav.ads', icon: Megaphone },
       { to: '/tables', labelKey: 'nav.tables', icon: Armchair },
       { to: '/delivery-drivers', labelKey: 'nav.deliveryDrivers', icon: Bike },
     ],

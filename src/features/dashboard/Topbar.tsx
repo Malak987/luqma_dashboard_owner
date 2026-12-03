@@ -5,20 +5,18 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Info,
   LogOut,
   Menu,
+  PackageCheck,
   Search,
   Settings,
   ShoppingBag,
-  TriangleAlert,
-  UserPlus,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
-import { notifications as seedNotifications } from '../../data/mock';
-import type { Notification, NotificationType } from '../../data/types';
 import { useI18n } from '../../i18n/context';
 import { cx } from '../../lib/cx';
-import { formatRelativeMinutes } from '../../lib/format';
+import { formatCurrency, formatRelativeMinutes } from '../../lib/format';
 import { useEscapeKey, useOnClickOutside } from '../../lib/hooks';
 import { Avatar } from '../../components/ui/Primitives';
 import { IconButton } from '../../components/ui/IconButton';
@@ -29,16 +27,13 @@ import { useProfile } from '../profile/session/context';
 import { getStoreName } from '../store/domain/store';
 import { useStore } from '../store/session/context';
 import { StoreLogo } from '../store/ui/StoreLogo';
+import {
+  useNotifications,
+  type DashboardNotification,
+} from '../notifications/context';
 import { currentNavItem } from './navigation';
 import { useAuthenticatedSession, useSession } from '../auth/session/context';
 import styles from './Topbar.module.css';
-
-const notificationIcons: Record<NotificationType, typeof ShoppingBag> = {
-  order: ShoppingBag,
-  stock: TriangleAlert,
-  customer: UserPlus,
-  system: Info,
-};
 
 interface TopbarProps {
   onOpenMenu: () => void;
@@ -57,15 +52,20 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
   const notificationsRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
-  const [items, setItems] = useState<Notification[]>(() =>
-    seedNotifications.map((item) => ({ ...item })),
-  );
+  const {
+    notifications,
+    unreadCount: unread,
+    soundEnabled,
+    setSoundEnabled,
+    markRead,
+    markAllRead,
+  } = useNotifications();
+  const [searchQuery, setSearchQuery] = useState('');
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
   const current = currentNavItem(location.pathname);
   const currentLabel = current ? t(current.labelKey) : t('topbar.breadcrumbDashboard');
-  const unread = items.filter((item) => !item.read).length;
   const displayName = profile?.name ?? session.user.userName;
   const displayEmail = profile?.email ?? t('topbar.apiSession');
   const storeName = store ? getStoreName(store, locale) : null;
@@ -88,16 +88,6 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
   }, []);
-
-  const markRead = (id: string) => {
-    setItems((currentItems) =>
-      currentItems.map((item) => (item.id === id ? { ...item, read: true } : item)),
-    );
-  };
-
-  const markAllRead = () => {
-    setItems((currentItems) => currentItems.map((item) => ({ ...item, read: true })));
-  };
 
   return (
     <header className={styles.topbar}>
@@ -137,7 +127,8 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
           role="search"
           onSubmit={(event) => {
             event.preventDefault();
-            toast(t('topbar.searchHint'));
+            const query = searchQuery.trim();
+            navigate(query ? `/orders?q=${encodeURIComponent(query)}` : '/orders');
           }}
         >
           <Search className={styles.searchIcon} size={15} strokeWidth={1.9} aria-hidden="true" />
@@ -145,16 +136,13 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
             ref={searchRef}
             className={styles.searchInput}
             type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
             placeholder={t('topbar.searchPlaceholder')}
             aria-label={t('a11y.search')}
           />
           <kbd className={styles.searchKbd}>⌘K</kbd>
         </form>
-
-        <span className={styles.previewChip} title={t('topbar.previewTitle')}>
-          <span className={styles.previewDot} aria-hidden="true" />
-          {t('topbar.previewChip')}
-        </span>
 
         <LanguageSwitch />
 
@@ -183,38 +171,73 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
                   <p className={styles.popoverTitle}>{t('topbar.notifications')}</p>
                   <p className={styles.popoverSubtitle}>{t('topbar.notificationsSubtitle')}</p>
                 </div>
-                <button
-                  type="button"
-                  className={styles.markAll}
-                  onClick={markAllRead}
-                  disabled={unread === 0}
-                >
-                  <Check size={12} strokeWidth={2.2} aria-hidden="true" />
-                  {t('topbar.markAllRead')}
-                </button>
+                <div>
+                  <button
+                    type="button"
+                    className={styles.markAll}
+                    onClick={() => setSoundEnabled(!soundEnabled)}
+                    aria-pressed={soundEnabled}
+                    title={t(soundEnabled ? 'notifications.soundOn' : 'notifications.soundOff')}
+                  >
+                    {soundEnabled ? (
+                      <Volume2 size={12} strokeWidth={2.2} aria-hidden="true" />
+                    ) : (
+                      <VolumeX size={12} strokeWidth={2.2} aria-hidden="true" />
+                    )}
+                    {t(soundEnabled ? 'notifications.soundOn' : 'notifications.soundOff')}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.markAll}
+                    onClick={markAllRead}
+                    disabled={unread === 0}
+                  >
+                    <Check size={12} strokeWidth={2.2} aria-hidden="true" />
+                    {t('topbar.markAllRead')}
+                  </button>
+                </div>
               </header>
 
-              {items.length === 0 ? (
+              {notifications.length === 0 ? (
                 <p className={styles.empty}>{t('topbar.noNotifications')}</p>
               ) : (
                 <ul className={styles.notificationList}>
-                  {items.map((item) => {
-                    const Icon = notificationIcons[item.type];
+                  {notifications.map((item) => {
+                    const Icon = item.kind === 'new-order' ? ShoppingBag : PackageCheck;
+                    const minutesAgo = Math.max(
+                      0,
+                      Math.round((Date.now() - item.createdAt) / 60_000),
+                    );
                     return (
                       <li key={item.id}>
                         <button
                           type="button"
                           className={cx(styles.notificationItem, !item.read && styles.unread)}
-                          onClick={() => markRead(item.id)}
+                          onClick={() => {
+                            markRead(item.id);
+                            setNotificationsOpen(false);
+                            navigate(`/orders?q=${encodeURIComponent(item.orderId)}`);
+                          }}
                         >
-                          <span className={styles.notificationIcon} data-type={item.type}>
+                          <span className={styles.notificationIcon} data-type={item.kind}>
                             <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
                           </span>
                           <span className={styles.notificationCopy}>
-                            <span className={styles.notificationTitle}>{item.title[locale]}</span>
-                            <span className={styles.notificationBody}>{item.body[locale]}</span>
+                            <span className={styles.notificationTitle}>
+                              {t(
+                                item.kind === 'new-order'
+                                  ? 'notifications.newOrder'
+                                  : 'notifications.readyOrder',
+                              )}
+                            </span>
+                            <span className={styles.notificationBody}>
+                              {(item as DashboardNotification).customerName ||
+                                t('orders.unknownCustomer')}{' '}
+                              · <bdi>{item.orderRef}</bdi> ·{' '}
+                              {formatCurrency(item.total, locale)}
+                            </span>
                             <span className={styles.notificationTime}>
-                              {formatRelativeMinutes(item.minutesAgo, locale)}
+                              {formatRelativeMinutes(minutesAgo, locale)}
                             </span>
                           </span>
                           {!item.read && <span className={styles.unreadDot} aria-hidden="true" />}
@@ -231,7 +254,7 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
                   className={styles.viewAll}
                   onClick={() => {
                     setNotificationsOpen(false);
-                    toast(t('common.previewAction'));
+                    navigate('/orders');
                   }}
                 >
                   {t('notifications.viewAll')}

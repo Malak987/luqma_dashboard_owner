@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { ToastContext } from '../components/feedback/ToastContext';
 import { OrdersCubit, initialOrdersState } from '../features/orders/cubit/ordersCubit';
@@ -62,7 +63,9 @@ it('renders the Orders heading and the loaded order reference', () => {
           store: null, scope: null, status: 'idle', error: null, saving: false, saveError: null,
           reload: vi.fn(), updateStore: vi.fn(), uploadIcon: vi.fn(), clearSaveError: vi.fn(),
         }}>
-          <OrdersPage />
+          <MemoryRouter>
+            <OrdersPage />
+          </MemoryRouter>
         </StoreContext.Provider>
       </ToastContext.Provider>
     </I18nContext.Provider>,
@@ -133,8 +136,9 @@ it('confirms before deactivating the table, and prevents backward status changes
   expect(deactivateTable).toHaveBeenCalledWith(scope, tableId);
   expect(updateOrderStatus.mock.invocationCallOrder[0]).toBeLessThan(deactivateTable.mock.invocationCallOrder[0]);
   expect(await cubit.updateStatus(order.id, 'pending')).toBe(false);
-  expect(await cubit.updateStatus(order.id, 'cancelled')).toBe(false);
-  expect(updateOrderStatus).toHaveBeenCalledTimes(1);
+  // Cancelling stays possible after confirmation (before dispatch).
+  expect(await cubit.updateStatus(order.id, 'cancelled')).toBe(true);
+  expect(updateOrderStatus).toHaveBeenCalledTimes(2);
 });
 
 it('does not deactivate a table when confirmation fails', async () => {
@@ -167,9 +171,20 @@ it('uses the verified backend order types and restricts Owner actions', () => {
   expect(parseOrderType(2)).toBe('delivery');
   expect(orderTypeToInt('delivery')).toBe(2);
   expect(allowedOwnerStatuses('confirmed', 'delivery')).not.toContain('pending');
-  expect(allowedOwnerStatuses('confirmed', 'delivery')).not.toContain('cancelled');
+  expect(allowedOwnerStatuses('confirmed', 'delivery')).toContain('cancelled');
+  expect(allowedOwnerStatuses('preparing', 'dine_in')).toContain('cancelled');
+  expect(allowedOwnerStatuses('on_the_way', 'delivery')).not.toContain('cancelled');
   expect(allowedOwnerStatuses('ready', 'pickup')).not.toContain('on_the_way');
   expect(allowedOwnerStatuses('delivered', 'delivery')).toEqual([]);
+  // Sequential lifecycle: exactly one step forward — never jump to Ready.
+  expect(allowedOwnerStatuses('pending', 'delivery')).toEqual(['confirmed', 'cancelled']);
+  expect(allowedOwnerStatuses('confirmed', 'delivery')).toEqual(['preparing', 'cancelled']);
+  expect(allowedOwnerStatuses('preparing', 'delivery')).toEqual(['ready', 'cancelled']);
+  expect(allowedOwnerStatuses('preparing', 'delivery')).not.toContain('delivered');
+  expect(allowedOwnerStatuses('ready', 'delivery')).toEqual(['on_the_way', 'cancelled']);
+  expect(allowedOwnerStatuses('ready', 'pickup')).toEqual(['delivered', 'cancelled']);
+  expect(allowedOwnerStatuses('on_the_way', 'delivery')).toEqual(['delivered']);
+  expect(allowedOwnerStatuses('cancelled', 'delivery')).toEqual([]);
 });
 
 it('refreshes a tracked order after the Owner navigates to another page', async () => {

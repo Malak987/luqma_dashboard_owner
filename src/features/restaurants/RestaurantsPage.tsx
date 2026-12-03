@@ -201,7 +201,7 @@ function RestaurantCard({
           <button
             type="button"
             className={styles.more}
-            onClick={() => toast(t('common.previewAction'))}
+            onClick={() => toast(t('common.more'))}
             aria-label={t('common.more')}
             title={t('common.more')}
           >

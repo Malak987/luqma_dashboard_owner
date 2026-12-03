@@ -1,5 +1,5 @@
-import darkLogo from '../../assets/brand/luqma-logo-on-dark-480.png';
-import lightLogo from '../../assets/brand/luqma-logo-on-light-480.png';
+import darkLogo from '../../assets/brand/luqma-logo-on-dark.webp';
+import lightLogo from '../../assets/brand/luqma-logo-on-light.webp';
 import { useI18n } from '../../i18n/context';
 import { useTheme } from '../../theme/context';
 import { cx } from '../../lib/cx';
@@ -23,10 +23,11 @@ export function Logo({ variant = 'auto', className }: LogoProps) {
       src={source}
       alt={t('app.name')}
       className={cx(styles.logo, className)}
-      width={1315}
-      height={841}
+      width={360}
+      height={230}
       draggable={false}
       decoding="async"
+      fetchPriority="high"
     />
   );
 }

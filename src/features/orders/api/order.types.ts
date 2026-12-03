@@ -34,7 +34,17 @@ export interface PaginatedOrdersData {
 
 export type OrdersResponse = ApiEnvelope<PaginatedOrdersData | unknown[] | null>;
 
-/** Verified UpdateStatus request schema `UpdateOrderStatusRequest`. */
+/**
+ * Verified UpdateStatus request schema `UpdateOrderStatusRequest`
+ * (live Swagger, 2026-12-03): `status` is the `OrderStatus` integer enum
+ * (Pending=0, Confirmed=1, Preparing=2, Ready=3, OnTheWay=4, Delivered=5,
+ * Cancelled=6) and `deliveryDriverId` is a nullable UUID used to assign one
+ * of the restaurant's own delivery drivers in the same request. When the
+ * driver is assigned while the order stays Ready, `status` must carry the
+ * current Ready value (3) so the order status is preserved — never a
+ * hard-coded 0.
+ */
 export interface UpdateOrderStatusRequest {
   status: number;
+  deliveryDriverId?: string | null;
 }

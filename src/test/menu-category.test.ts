@@ -186,14 +186,18 @@ describe('MenuCategory request serialization', () => {
     expect(currentIcon).toBe('https://example.com/current.png');
   });
 
-  it('does not invent file type or size validation', async () => {
+  it('rejects non-image files client-side before touching the network', async () => {
+    // Security decision (verified live): the backend only accepts png/jpg/
+    // jpeg/webp, so the dashboard rejects anything else — e.g. scriptable
+    // SVG or executables — before any upload request is made.
     vi.stubGlobal('fetch', fetchMock);
     configureApiAuth({ getToken: () => 'owner-token' });
-    fetchMock.mockResolvedValue(response('', 200));
 
     const file = new File(['plain text'], 'notes.txt', { type: 'text/plain' });
-    await expect(uploadMenuCategoryIcon(scope, file)).resolves.toBeUndefined();
-    expect(fetchMock).toHaveBeenCalledOnce();
+    await expect(uploadMenuCategoryIcon(scope, file)).rejects.toMatchObject({
+      kind: 'invalid-request',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('rejects a missing File value before touching the network', async () => {

@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Table2,
   Users,
+  Timer,
 } from 'lucide-react';
 import { useToast } from '../../components/feedback/ToastContext';
 import { Button } from '../../components/ui/Button';
@@ -42,6 +43,8 @@ import {
 } from './domain/tableSeating';
 import { TableFormDialog } from './ui/TableFormDialog';
 import { TableVisual } from './ui/TableVisual';
+import { formatCountdown, remainingMs } from './domain/tableTimer';
+import { useTableTimers } from './ui/useTableTimers';
 import styles from './TablesPage.module.css';
 
 type StatusFilter = 'all' | 'active' | 'inactive';
@@ -49,6 +52,8 @@ type LoadStatus = 'idle' | 'loading' | 'success' | 'error';
 export type TablesViewMode = 'cards' | 'table';
 
 interface TableSeatingCardProps {
+  /** Formatted release countdown (e.g. "24:10") while a release timer runs. */
+  releaseIn?: string | null;
   table: TableData;
   busy: boolean;
   onToggleActive: (table: TableData, nextActive: boolean) => void;
@@ -58,6 +63,7 @@ interface TableSeatingCardProps {
 export function TableSeatingCard({
   table,
   busy,
+  releaseIn,
   onToggleActive,
   onEdit,
 }: TableSeatingCardProps) {
@@ -77,6 +83,12 @@ export function TableSeatingCard({
             {table.isActive ? t('tables.statusActive') : t('tables.statusInactive')}
           </Badge>
         </div>
+        {releaseIn && (
+          <div className={styles.releaseBadge} role="status">
+            <Timer size={12} strokeWidth={2} aria-hidden="true" />
+            {t('tables.releaseIn', { time: releaseIn })}
+          </div>
+        )}
 
         <TableVisual
           capacity={table.capacity}
@@ -127,6 +139,7 @@ export default function TablesPage() {
   const { t, locale } = useI18n();
   const { toast } = useToast();
   const { scope, store } = useStore();
+  const tableTimers = useTableTimers(scope?.storeId);
 
   const [tables, setTables] = useState<TableData[]>([]);
   const [status, setStatus] = useState<LoadStatus>('idle');
@@ -599,6 +612,12 @@ export default function TablesPage() {
                           <TableSeatingCard
                             key={table.id}
                             table={table}
+                            releaseIn={(() => {
+                              const timer = tableTimers.timerFor(table.id);
+                              return timer
+                                ? formatCountdown(remainingMs(timer, tableTimers.now))
+                                : null;
+                            })()}
                             busy={togglingId !== null}
                             onToggleActive={(item, next) => void handleToggleActive(item, next)}
                             onEdit={openEdit}
