@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SafeImage } from '../../../components/ui/SafeImage';
+import { useSilentRefresh } from '../../../lib/hooks';
 import {
   BadgePercent,
   Check,
@@ -40,11 +42,16 @@ import {
   advertisementRemainingMs,
   DURATION_PRESETS,
   isAdvertisementExpired,
+  loadPendingSubmissions,
   loadPromoSchedules,
+  removePendingSubmission,
   removePromoSchedule,
+  savePendingSubmissions,
   savePromoSchedules,
+  upsertPendingSubmission,
   upsertPromoSchedule,
   type AdvertisementData,
+  type PendingAdSubmission,
 } from '../domain/advertisement';
 import styles from './AdvertisementsPage.module.css';
 
@@ -98,11 +105,17 @@ function AdsContent() {
   const [phase, setPhase] = useState<PublishPhase>('idle');
   const [createdItemId, setCreatedItemId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [pendingSubmissions, setPendingSubmissions] = useState<PendingAdSubmission[]>(() =>
+    loadPendingSubmissions(),
+  );
+  const flushingRef = useRef(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     if (!scope) return;
-    setLoading(true);
-    setError(false);
+    if (!silent) {
+      setLoading(true);
+      setError(false);
+    }
     try {
       const [list, cats] = await Promise.all([
         getStoreAdvertisements(scope),
@@ -110,16 +123,87 @@ function AdsContent() {
       ]);
       setAds(list);
       setCategories(cats);
+      if (silent) setError(false);
     } catch {
-      setError(true);
+      if (!silent) setError(true);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [scope]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Silent 60s background refresh — approval status changes by the
+  // Super Admin appear on their own; the create form is never disturbed.
+  useSilentRefresh(() => load(true), { paused: loading });
+
+  /**
+   * Flush the submission outbox: ads saved locally while the ad service
+   * was unreachable are sent automatically (on open and every minute).
+   * On success the promo schedule is registered exactly like a direct
+   * publish — the ad then waits for Super Admin approval as usual.
+   */
+  const flushOutbox = useCallback(async () => {
+    if (!scope || flushingRef.current) return;
+    const mine = loadPendingSubmissions().filter((item) => item.storeId === scope.storeId);
+    if (mine.length === 0) {
+      setPendingSubmissions(loadPendingSubmissions());
+      return;
+    }
+    flushingRef.current = true;
+    try {
+      let sentAny = false;
+      for (const submission of mine) {
+        try {
+          const ad = await createAdvertisement(scope, {
+            imageUrl: submission.imageUrl,
+            description: submission.description,
+            menuItemId: submission.menuItemId,
+            durationHours: submission.durationHours,
+            isActive: true,
+          });
+          savePendingSubmissions(
+            removePendingSubmission(loadPendingSubmissions(), submission.storeId, submission.menuItemId),
+          );
+          savePromoSchedules(
+            upsertPromoSchedule(loadPromoSchedules(), {
+              storeId: scope.storeId,
+              advertisementId: ad.id,
+              menuItemId: submission.menuItemId,
+              endsAt: Date.now() + submission.durationHours * 3_600_000,
+              itemActivated: false,
+            }),
+          );
+          sentAny = true;
+        } catch {
+          savePendingSubmissions(
+            upsertPendingSubmission(loadPendingSubmissions(), {
+              ...submission,
+              attempts: submission.attempts + 1,
+            }),
+          );
+        }
+      }
+      setPendingSubmissions(loadPendingSubmissions());
+      if (sentAny) {
+        toast(t('ads.queuedSent'), 'success');
+        await load();
+      }
+    } finally {
+      flushingRef.current = false;
+    }
+  }, [scope, load, t, toast]);
+
+  useEffect(() => {
+    void flushOutbox();
+  }, [flushOutbox]);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => void flushOutbox(), 60_000);
+    return () => window.clearInterval(interval);
+  }, [flushOutbox]);
 
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -168,8 +252,8 @@ function AdsContent() {
 
   const publish = async () => {
     if (!scope || !selectedCategory) return;
+    let itemId = createdItemId;
     try {
-      let itemId = createdItemId;
       if (!itemId) {
         setPhase('item');
         const created = await createPromoMenuItem(scope, selectedCategory, {
@@ -215,8 +299,34 @@ function AdsContent() {
       toast(t('ads.publishSuccess'), 'success');
       await load();
     } catch {
-      setPhase('error');
-      toast(t('ads.publishError'), 'error');
+      if (itemId) {
+        // The promo item exists but the ad service did not accept the ad
+        // (e.g. its Create endpoint is down). Queue the submission on this
+        // device instead of losing the owner's work: flushOutbox sends it
+        // automatically when the service answers again, and the same item
+        // is reused — never duplicated.
+        const existing = loadPendingSubmissions().find(
+          (entry) => entry.storeId === scope.storeId && entry.menuItemId === itemId,
+        );
+        savePendingSubmissions(
+          upsertPendingSubmission(loadPendingSubmissions(), {
+            storeId: scope.storeId,
+            menuItemId: itemId,
+            imageUrl: imageUrl.trim(),
+            description: description.trim(),
+            durationHours,
+            queuedAt: existing?.queuedAt ?? Date.now(),
+            attempts: (existing?.attempts ?? 0) + 1,
+          }),
+        );
+        setPendingSubmissions(loadPendingSubmissions());
+        setPhase('idle');
+        toast(t('ads.queuedToast'), 'info');
+        resetWizard();
+      } else {
+        setPhase('error');
+        toast(t('ads.publishError'), 'error');
+      }
     }
   };
 
@@ -575,6 +685,65 @@ function AdsContent() {
         )}
       </Panel>
 
+      {/* ---------- Submission outbox (server unreachable) ---------- */}
+      {pendingSubmissions.filter((entry) => scope && entry.storeId === scope.storeId).length >
+        0 && (
+        <>
+          <h2 className={styles.listTitle}>{t('ads.queuedTitle')}</h2>
+          <p className={styles.pendingBanner} role="status">
+            <Hourglass size={15} strokeWidth={1.9} aria-hidden="true" />
+            {t('ads.queuedBody')}
+          </p>
+          <div className={styles.adsGrid}>
+            {pendingSubmissions
+              .filter((entry) => scope && entry.storeId === scope.storeId)
+              .map((entry) => {
+                const src = resolveAssetUrl(entry.imageUrl);
+                return (
+                  <article className={styles.adCard} key={entry.menuItemId}>
+                    {src && (
+                      <SafeImage className={styles.adImage} src={src} alt="" loading="lazy" />
+                    )}
+                    <div className={styles.adBody}>
+                      <div className={styles.adBadges}>
+                        <Badge tone="warning">{t('ads.queuedBadge')}</Badge>
+                      </div>
+                      <p>{entry.description}</p>
+                      <div className={styles.adActions}>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={<RefreshCw size={14} strokeWidth={1.8} aria-hidden="true" />}
+                          onClick={() => void flushOutbox()}
+                        >
+                          {t('ads.queuedRetry')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            if (!scope) return;
+                            savePendingSubmissions(
+                              removePendingSubmission(
+                                loadPendingSubmissions(),
+                                scope.storeId,
+                                entry.menuItemId,
+                              ),
+                            );
+                            setPendingSubmissions(loadPendingSubmissions());
+                          }}
+                        >
+                          {t('ads.queuedCancel')}
+                        </Button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+          </div>
+        </>
+      )}
+
       {/* ---------- Existing ads ---------- */}
       <h2 className={styles.listTitle}>{t('ads.listTitle')}</h2>
       {pendingCount > 0 && (
@@ -625,7 +794,7 @@ function AdsContent() {
             return (
               <article className={styles.adCard} key={ad.id} data-expired={expired || undefined}>
                 {adImageSrc && (
-                  <img
+                  <SafeImage
                     className={styles.adImage}
                     src={adImageSrc}
                     alt={itemName ?? ''}

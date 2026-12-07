@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSilentRefresh } from '../../lib/hooks';
 import {
   AlertTriangle,
   Bike,
@@ -152,6 +153,7 @@ export default function DeliveryDriversPage() {
     runnerRef.current = new ScopedRequestRunner();
   }
   const togglingRef = useRef(false);
+  const silentTickRef = useRef(false);
 
   const scopeKey = scope ? `${scope.ownerId}:${scope.storeId}` : null;
   const activeScopeKeyRef = useRef<string | null>(scopeKey);
@@ -187,6 +189,8 @@ export default function DeliveryDriversPage() {
             if (activeScopeKeyRef.current !== expectedScopeKey) {
               return;
             }
+            // Background tick: keep the last good list on failure.
+            if (silentTickRef.current) return;
             setDrivers([]);
             setError(caught);
             setStatus('error');
@@ -197,6 +201,15 @@ export default function DeliveryDriversPage() {
     },
     [scope],
   );
+
+  // Silent 60s background refresh — the drivers list updates in place.
+  const silentRefreshDrivers = useCallback(() => {
+    silentTickRef.current = true;
+    void loadDrivers(true).finally(() => {
+      silentTickRef.current = false;
+    });
+  }, [loadDrivers]);
+  useSilentRefresh(silentRefreshDrivers, { paused: dialogOpen });
 
   useEffect(() => {
     const runner = runnerRef.current!;

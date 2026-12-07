@@ -122,24 +122,24 @@ function buildSaveBody(scope: OwnerStoreScope, input: {
   };
 }
 
-/** GET /api/Advertisement/GetAll?storeId={verifiedStoreId} — own ads only. */
+/**
+ * The Owner's advertisement list — every ad of the restaurant, pending
+ * ones included.
+ *
+ * Fixed endpoint (2026-12-06): this used to read
+ * `GET /api/Advertisement/GetAll?storeId=…`, but GetAll is the PUBLIC,
+ * customer-facing feed — verified live it returns approved ads only,
+ * even with a Super Admin token. An owner reading their management list
+ * from GetAll silently loses every ad still waiting for approval (the
+ * exact ads they just submitted). The management list must come from
+ * `GetStoreAdvertisements`, which is what this delegates to now.
+ */
 export async function getAdvertisements(
   scope: OwnerStoreScope | null | undefined,
   signal?: AbortSignal,
 ): Promise<AdvertisementData[]> {
-  const verifiedScope = requireOwnerStoreScope(scope);
-  const params = new URLSearchParams({
-    storeId: verifiedScope.storeId,
-    pageNumber: '1',
-    pageSize: '50',
-  });
-  const response = await apiRequest<unknown>(`/api/Advertisement/GetAll?${params.toString()}`, { signal });
-  if (!isApiEnvelope(response)) throw invalidResponse('Advertisements GetAll returned an invalid envelope.');
-  if (!response.isSucceeded) throw new ApiError('business', 'Advertisements GetAll failed.');
-  const data = response.data as { items?: unknown[] } | unknown[] | null;
-  const items = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : null;
-  if (!items) throw invalidResponse('Advertisements GetAll data is not a list.');
-  return items.map((item) => mapAdvertisement(item, verifiedScope));
+  requireOwnerStoreScope(scope);
+  return getStoreAdvertisements(scope, { signal });
 }
 
 /**

@@ -23,6 +23,7 @@ import {
 } from './domain/order';
 import {
   ORDER_STATUSES,
+  updateFailureToastKey,
   type OrderStatus,
 } from './domain/orderStatus';
 import { OrderInvoice, OrderReceipt } from './OrderInvoice';
@@ -93,12 +94,18 @@ function OrdersContent() {
     [orders, state.search, dateFrom, dateTo],
   );
 
-  const pageRevenue = useMemo(
-    () => state.orders.reduce((sum, order) => sum + order.total, 0),
+  // Revenue follows the same definition as the Overview analytics and the
+  // commission ledger: cancelled orders never count as sales.
+  const billableOrders = useMemo(
+    () => state.orders.filter((order) => order.status !== 'cancelled'),
     [state.orders],
   );
+  const pageRevenue = useMemo(
+    () => billableOrders.reduce((sum, order) => sum + order.total, 0),
+    [billableOrders],
+  );
   const pageAverage =
-    state.orders.length > 0 ? pageRevenue / state.orders.length : 0;
+    billableOrders.length > 0 ? pageRevenue / billableOrders.length : 0;
 
   const hasFilters =
     state.search.trim() !== '' ||
@@ -134,7 +141,12 @@ function OrdersContent() {
   ): Promise<boolean> => {
     const target = orders.find((order) => order.id === id);
     const ok = await cubit.updateStatus(id, status, driver);
-    toast(ok ? t('orders.updateSuccess') : t('orders.updateError'), ok ? 'success' : 'error');
+    toast(
+      ok
+        ? t('orders.updateSuccess')
+        : t(updateFailureToastKey(cubit.getState().updateError, 'orders.updateError')),
+      ok ? 'success' : 'error',
+    );
     if (ok && status === 'delivered' && target?.orderType === 'dine_in' && target.tableId) {
       // The table stays unavailable for 30 more minutes, then the watcher
       // re-activates it on the backend automatically.
@@ -147,7 +159,9 @@ function OrdersContent() {
   const handleAssignDriver = async (id: string, driver: DeliveryDriverData): Promise<boolean> => {
     const ok = await cubit.assignDriver(id, driver);
     toast(
-      ok ? t('orders.driverAssignSuccess') : t('orders.driverAssignError'),
+      ok
+        ? t('orders.driverAssignSuccess')
+        : t(updateFailureToastKey(cubit.getState().updateError, 'orders.driverAssignError')),
       ok ? 'success' : 'error',
     );
     return ok;

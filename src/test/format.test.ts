@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatCurrency,
+  formatDate,
   formatHour,
   formatPercent,
   formatRelativeMinutes,
+  formatShortDate,
 } from '../lib/format';
 import { directionFor } from '../i18n/locale';
 import { themeColors } from '../theme/context';
@@ -48,5 +50,23 @@ describe('locale formatting', () => {
 
   it('keeps the light and dark theme metadata palette explicit', () => {
     expect(themeColors).toEqual({ light: '#F6F1E7', dark: '#171717' });
+  });
+});
+
+describe('date formatting (crash regression)', () => {
+  it('formats the full ISO timestamps the API returns, not only date-only strings', () => {
+    // Commission collections / store summaries carry values like this; the
+    // old formatter appended "T00:00:00Z" and threw RangeError, taking the
+    // whole تحصيل screen (and its ErrorBoundary) down.
+    const formatted = formatShortDate('2026-12-03T19:11:41.230563Z', 'en');
+    expect(formatted).toContain('3');
+    expect(formatted).toMatch(/Dec/);
+    expect(formatDate('2026-12-03T19:11:41.230563Z', 'en')).toContain('2026');
+  });
+
+  it('still formats date-only chart labels and never throws on junk input', () => {
+    expect(formatShortDate('2026-12-03', 'en')).toContain('3');
+    expect(formatShortDate('not-a-date', 'en')).toBe('—');
+    expect(formatShortDate('', 'en')).toBe('—');
   });
 });

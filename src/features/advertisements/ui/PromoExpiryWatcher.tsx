@@ -9,6 +9,7 @@ import {
 } from '../api/advertisement.api';
 import {
   expiredPromoSchedules,
+  isAdvertisementExpired,
   loadPromoSchedules,
   removePromoSchedule,
   savePromoSchedules,
@@ -37,7 +38,6 @@ export function PromoExpiryWatcher() {
 
     const tick = async () => {
       const schedules = loadPromoSchedules().filter((item) => item.storeId === scope.storeId);
-      if (schedules.length === 0) return;
 
       let ads: Awaited<ReturnType<typeof getStoreAdvertisements>> | null = null;
       try {
@@ -47,6 +47,22 @@ export function PromoExpiryWatcher() {
       }
       if (cancelled) return;
       const adsById = new Map((ads ?? []).map((ad) => [ad.id, ad]));
+
+      // 0) Schedule-independent activation. Promo schedules live in this
+      // browser's localStorage: clear the storage, switch devices, or
+      // submit the ad from the mobile app and no schedule exists — the
+      // old early-return then left the promo item INACTIVE forever even
+      // though its ad was approved and live, so the offer never opened
+      // in the store. Activation from ad state alone is safe (SetActive
+      // true is idempotent for regular items) and needs no schedule.
+      if (ads !== null) {
+        for (const ad of ads) {
+          if (cancelled) return;
+          if (ad.isApproved && ad.isActive && ad.menuItemId && !isAdvertisementExpired(ad)) {
+            await setPromoItemActive(scope, ad.menuItemId, true).catch(() => undefined);
+          }
+        }
+      }
 
       // 1) Activation/deactivation sync for unexpired schedules.
       for (const schedule of schedules) {

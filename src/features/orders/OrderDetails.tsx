@@ -22,6 +22,7 @@ import { localeTag } from '../../i18n/locale';
 import { formatCurrency, formatRelativeMinutes } from '../../lib/format';
 import { orderStatusMeta } from '../../lib/status';
 import { Button } from '../../components/ui/Button';
+import { SafeImage } from '../../components/ui/SafeImage';
 import { Dialog } from '../../components/ui/Dialog';
 import { Badge, StatusBadge } from '../../components/ui/Primitives';
 import { Select } from '../../components/ui/Field';
@@ -728,14 +729,16 @@ export function OrderDetailsPanel({
               return (
                 <li className={styles.bigItem} key={`${line.name}-${index}`}>
                   {photoUrl ? (
-                    <img
+                    <SafeImage
                       className={styles.itemThumb}
                       src={photoUrl}
                       alt={displayName}
                       loading="lazy"
-                      onError={(event) => {
-                        event.currentTarget.style.display = 'none';
-                      }}
+                      fallback={
+                        <span className={styles.itemThumbFallback} aria-hidden="true">
+                          {displayName.charAt(0)}
+                        </span>
+                      }
                     />
                   ) : (
                     <span className={styles.itemThumbFallback} aria-hidden="true">

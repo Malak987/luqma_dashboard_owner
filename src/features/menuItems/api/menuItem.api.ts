@@ -2,7 +2,7 @@ import { apiRequest } from '../../../lib/api/client';
 import { isApiEnvelope } from '../../../lib/api/envelope';
 import { ApiError } from '../../../lib/api/errors';
 import { resolveAssetUrl } from '../../../lib/api/media';
-import { createFileFormData } from '../../../lib/api/upload';
+import { uploadMultipartFile } from '../../../lib/api/upload';
 import { isUuid, sameUuid } from '../../../lib/uuid';
 import type { MenuCategoryData } from '../../menuCategories/api/menuCategory.types';
 import { requireOwnerStoreScope, type OwnerStoreScope } from '../../store/domain/ownership';
@@ -20,22 +20,21 @@ import type {
 } from './menuItem.types';
 
 /**
- * Explicit runtime permission matrix for MenuItem mutations.
- * - `create`: Enabled based on observed production ownership enforcement
- *   ("غير مصرح: هذا المحل ليس ملكك") for POST /api/MenuItem/Create, gated on a
- *   verified OwnerStoreScope and category belonging to that store.
- * - `update`: Safely disabled because deployed runtime ownership enforcement
- *   has not been independently verified for PUT /api/MenuItem/Update/{id}.
- * - `setActive`: Safely disabled because deployed runtime ownership enforcement
- *   has not been independently verified for PUT /api/MenuItem/SetActive/{id}.
- * - `uploadIcon`: Safely disabled because POST /api/MenuItem/UploadIcon has no
- *   documented response schema in Swagger; Image URL input remains available.
+ * Explicit runtime permission matrix for MenuItem mutations. Every operation
+ * is gated on a verified OwnerStoreScope and a category belonging to that
+ * store, and all four were verified live on 2026-12-04 with an Owner token:
+ * - `create` / `update` / `setActive`: own-store calls return 200, while the
+ *   same calls against another store's item are rejected with HTTP 400
+ *   ("غير مصرح: هذا المحل ليس ملكك") — deployed ownership enforcement confirmed.
+ * - `uploadIcon`: POST /api/MenuItem/UploadIcon returns 200 with the stored
+ *   path in `data` ("/uploads/menu-items/<uuid>.png"); the shared upload
+ *   extractor still validates the path before it is used.
  */
 export const MENU_ITEM_MUTATION_PERMISSIONS = {
   create: true,
-  update: false,
-  setActive: false,
-  uploadIcon: false,
+  update: true,
+  setActive: true,
+  uploadIcon: true,
 } as const;
 
 export const MENU_ITEM_LIMITS = {
@@ -414,6 +413,77 @@ export async function getMenuItemsByCategory(
   return response.data.map((entry) => mapMenuItem(entry, verifiedCategory.id));
 }
 
+export interface MenuItemCategoryCounts {
+  /** Total menu items (active + hidden) across the whole store. */
+  total: number;
+  /** Total items per menu category id (active + hidden). */
+  byCategoryId: Record<string, number>;
+}
+
+/**
+ * Counts the store's real menu items per category via
+ * GET /api/MenuItem/GetAll (paginated, pageSize 100).
+ *
+ * This exists because the MenuCategory DTO's `itemsCount` only counts ACTIVE
+ * items (live-verified 2026-12-04: a category with 12 items — 2 hidden —
+ * reports `itemsCount: 10`, while GetByCategory lists all 12). Owner-facing
+ * "total items" numbers must match what the owner actually sees in the item
+ * lists, so they are computed from the items themselves. Throws on failure so
+ * callers can fall back to the DTO counts.
+ */
+export async function getMenuItemCountsByCategory(
+  scope: OwnerStoreScope | null | undefined,
+  signal?: AbortSignal,
+): Promise<MenuItemCategoryCounts> {
+  const verifiedScope = requireOwnerStoreScope(scope);
+  const byCategoryId: Record<string, number> = {};
+  let total = 0;
+  let pageNumber = 1;
+  let totalPages = 1;
+
+  do {
+    const query = new URLSearchParams({
+      storeId: verifiedScope.storeId,
+      pageNumber: String(pageNumber),
+      pageSize: '100',
+    });
+    const response = await apiRequest<unknown>(`/api/MenuItem/GetAll?${query}`, {
+      signal,
+    });
+    if (!isApiEnvelope(response) || !response.isSucceeded) {
+      throw new ApiError('business', 'MenuItem GetAll failed.');
+    }
+    const data = response.data as
+      | { items?: unknown; totalPages?: unknown }
+      | unknown[]
+      | null;
+    const items = Array.isArray(data)
+      ? data
+      : data && Array.isArray(data.items)
+        ? data.items
+        : null;
+    if (!items) {
+      throw new ApiError('invalid-response', 'MenuItem GetAll data is not a list.');
+    }
+    for (const raw of items) {
+      if (!raw || typeof raw !== 'object') continue;
+      const categoryId = (raw as Record<string, unknown>).menuCategoryId;
+      total += 1;
+      if (typeof categoryId === 'string' && categoryId.trim()) {
+        const key = categoryId.trim().toLowerCase();
+        byCategoryId[key] = (byCategoryId[key] ?? 0) + 1;
+      }
+    }
+    totalPages =
+      !Array.isArray(data) && typeof data?.totalPages === 'number' && data.totalPages > 0
+        ? data.totalPages
+        : pageNumber;
+    pageNumber += 1;
+  } while (pageNumber <= totalPages && pageNumber <= 10);
+
+  return { total, byCategoryId };
+}
+
 /**
  * POST /api/MenuItem/Create
  * Enabled because production ownership rejection ("غير مصرح: هذا المحل ليس ملكك")
@@ -436,8 +506,9 @@ export async function createMenuItem(
 
 /**
  * PUT /api/MenuItem/Update/{id}
- * Request serialization and path validation are ready, but runtime execution is
- * disabled until deployed ownership protection is independently verified.
+ * Live-verified for Owners on 2026-12-04 (own store 200; another store's item
+ * rejected 400 with an ownership message). The category must already belong
+ * to the verified scope before any request is sent.
  */
 export async function updateMenuItem(
   scope: OwnerStoreScope | null | undefined,
@@ -446,18 +517,20 @@ export async function updateMenuItem(
   input: MenuItemInput,
   signal?: AbortSignal,
 ): Promise<void> {
-  menuItemUpdatePath(itemId);
-  serializeSaveMenuItemRequest(scope, category, input);
-  void signal;
-  throw new ApiError(
-    'forbidden',
-    'Menu item updates are disabled until deployed ownership protection is verified.',
-  );
+  const path = menuItemUpdatePath(itemId);
+  const body = serializeSaveMenuItemRequest(scope, category, input);
+  const response = await apiRequest<unknown>(path, {
+    method: 'PUT',
+    body,
+    signal,
+  });
+  assertOptionalBusinessFailure(response, 'update');
 }
 
 /**
  * PUT /api/MenuItem/SetActive/{id}
- * Safely disabled until deployed ownership protection is independently verified.
+ * Live-verified for Owners on 2026-12-04 (own store 200; another store's item
+ * rejected 400 with an ownership message).
  */
 export async function setMenuItemActive(
   scope: OwnerStoreScope | null | undefined,
@@ -468,18 +541,23 @@ export async function setMenuItemActive(
 ): Promise<void> {
   const verifiedScope = requireOwnerStoreScope(scope);
   assertCategoryBelongsToScope(verifiedScope, category);
-  menuItemSetActivePath(itemId);
-  serializeSetMenuItemActiveRequest(isActive);
-  void signal;
-  throw new ApiError(
-    'forbidden',
-    'Menu item activation toggling is disabled until deployed ownership protection is verified.',
-  );
+  const path = menuItemSetActivePath(itemId);
+  const body = serializeSetMenuItemActiveRequest(isActive);
+  const response = await apiRequest<unknown>(path, {
+    method: 'PUT',
+    body,
+    signal,
+  });
+  assertOptionalBusinessFailure(response, 'activation update');
 }
 
 /**
  * POST /api/MenuItem/UploadIcon
- * Safely disabled because Swagger leaves the response schema undocumented.
+ * Live-verified for Owners on 2026-12-04: returns 200 with the stored path in
+ * `data`. Goes through the shared multipart helper, which validates the file
+ * (raster type + size cap), honors failed envelopes, and only returns a
+ * validated image path — an existing image URL is never overwritten with an
+ * unusable value.
  */
 export async function uploadMenuItemIcon(
   scope: OwnerStoreScope | null | undefined,
@@ -487,10 +565,5 @@ export async function uploadMenuItemIcon(
   signal?: AbortSignal,
 ): Promise<string | undefined> {
   requireOwnerStoreScope(scope);
-  createFileFormData(file);
-  void signal;
-  throw new ApiError(
-    'forbidden',
-    'Menu item icon upload is disabled because the API response schema is undocumented.',
-  );
+  return uploadMultipartFile('/api/MenuItem/UploadIcon', file, signal);
 }

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createMenuItem,
+  getMenuItemCountsByCategory,
   getMenuItemsByCategory,
   MENU_ITEM_MUTATION_PERMISSIONS,
   serializeSaveMenuItemRequest,
@@ -258,15 +259,15 @@ describe('MenuItem API client & authorization guards', () => {
     ).rejects.toMatchObject({ kind: 'business' });
   });
 
-  it('keeps unverified MenuItem mutations (Update, SetActive, UploadIcon) blocked with zero network requests', async () => {
+  it('enables live-verified MenuItem mutations (Update, SetActive, UploadIcon) for the Owner store', async () => {
     vi.stubGlobal('fetch', fetchMock);
     configureApiAuth({ getToken: () => 'owner-jwt' });
 
     expect(MENU_ITEM_MUTATION_PERMISSIONS).toEqual({
       create: true,
-      update: false,
-      setActive: false,
-      uploadIcon: false,
+      update: true,
+      setActive: true,
+      uploadIcon: true,
     });
 
     const validInput = {
@@ -286,16 +287,118 @@ describe('MenuItem API client & authorization guards', () => {
       addons: [],
     };
 
-    await expect(updateMenuItem(scope, ownerCategory, itemId, validInput)).rejects.toMatchObject({
-      kind: 'forbidden',
+    fetchMock.mockResolvedValueOnce(
+      response({ message: 'تم تحديث الصنف بنجاح', isSucceeded: true, timestamp: '2026-12-04T00:00:00Z', data: null }),
+    );
+    await expect(updateMenuItem(scope, ownerCategory, itemId, validInput)).resolves.toBeUndefined();
+    const updateCall = fetchMock.mock.calls[0];
+    expect(String(updateCall[0])).toContain(`/api/MenuItem/Update/${itemId}`);
+    expect(updateCall[1]?.method).toBe('PUT');
+    expect(JSON.parse(String(updateCall[1]?.body))).toMatchObject({
+      menuCategoryId: categoryId,
+      nameEn: 'Kofta',
+      price: 120,
     });
-    await expect(setMenuItemActive(scope, ownerCategory, itemId, false)).rejects.toMatchObject({
-      kind: 'forbidden',
-    });
+
+    fetchMock.mockResolvedValueOnce(
+      response({ message: 'تم إيقاف الصنف', isSucceeded: true, timestamp: '2026-12-04T00:00:00Z', data: null }),
+    );
+    await expect(setMenuItemActive(scope, ownerCategory, itemId, false)).resolves.toBeUndefined();
+    const activeCall = fetchMock.mock.calls[1];
+    expect(String(activeCall[0])).toContain(`/api/MenuItem/SetActive/${itemId}`);
+    expect(activeCall[1]?.method).toBe('PUT');
+    expect(JSON.parse(String(activeCall[1]?.body))).toEqual({ isActive: false });
+
+    fetchMock.mockResolvedValueOnce(
+      response({
+        message: 'تم رفع الصورة بنجاح',
+        isSucceeded: true,
+        timestamp: '2026-12-04T00:00:00Z',
+        data: '/uploads/menu-items/1cc5cc3b-afac-4b0c-947b-d974eb075bac.png',
+      }),
+    );
     const file = new File(['abc'], 'item.png', { type: 'image/png' });
-    await expect(uploadMenuItemIcon(scope, file)).rejects.toMatchObject({ kind: 'forbidden' });
+    await expect(uploadMenuItemIcon(scope, file)).resolves.toBe(
+      '/uploads/menu-items/1cc5cc3b-afac-4b0c-947b-d974eb075bac.png',
+    );
+    expect(String(fetchMock.mock.calls[2][0])).toContain('/api/MenuItem/UploadIcon');
+  });
+
+  it('still blocks MenuItem mutations for a foreign category before any network request', async () => {
+    vi.stubGlobal('fetch', fetchMock);
+    configureApiAuth({ getToken: () => 'owner-jwt' });
+
+    const validInput = {
+      nameAr: 'كفتة',
+      nameEn: 'Kofta',
+      descriptionAr: null,
+      descriptionEn: null,
+      price: 120,
+      compareAtPrice: null,
+      imageUrl: null,
+      isSoldByWeight: false,
+      weightMin: null,
+      weightMax: null,
+      weightStep: null,
+      isActive: true,
+      options: [],
+      addons: [],
+    };
+
+    await expect(updateMenuItem(scope, foreignCategory, itemId, validInput)).rejects.toMatchObject({
+      kind: 'ownership-unverified',
+    });
+    await expect(setMenuItemActive(scope, foreignCategory, itemId, false)).rejects.toMatchObject({
+      kind: 'ownership-unverified',
+    });
 
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('counts real menu items per category (active + hidden) across GetAll pages', async () => {
+    vi.stubGlobal('fetch', fetchMock);
+    configureApiAuth({ getToken: () => 'owner-jwt' });
+
+    fetchMock.mockResolvedValueOnce(
+      response({
+        message: 'ok',
+        isSucceeded: true,
+        timestamp: '2026-12-04T00:00:00Z',
+        data: {
+          items: [
+            { id: itemId, menuCategoryId: categoryId, isActive: true },
+            { id: 'f6a7b8c9-2d3e-4f4a-8b1c-23456789abcd', menuCategoryId: categoryId, isActive: false },
+          ],
+          totalCount: 3,
+          pageNumber: 1,
+          pageSize: 100,
+          totalPages: 2,
+          hasNextPage: true,
+        },
+      }),
+    );
+    fetchMock.mockResolvedValueOnce(
+      response({
+        message: 'ok',
+        isSucceeded: true,
+        timestamp: '2026-12-04T00:00:00Z',
+        data: {
+          items: [{ id: 'a7b8c9d0-3e4f-4a5b-9c2d-3456789abcde', menuCategoryId: otherCategoryId, isActive: true }],
+          totalCount: 3,
+          pageNumber: 2,
+          pageSize: 100,
+          totalPages: 2,
+          hasNextPage: false,
+        },
+      }),
+    );
+
+    const counts = await getMenuItemCountsByCategory(scope);
+    expect(counts.total).toBe(3);
+    expect(counts.byCategoryId[categoryId]).toBe(2);
+    expect(counts.byCategoryId[otherCategoryId]).toBe(1);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/MenuItem/GetAll?');
+    expect(String(fetchMock.mock.calls[0][0])).toContain(`storeId=${ownerStoreId}`);
   });
 });
 

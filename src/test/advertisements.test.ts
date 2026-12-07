@@ -194,3 +194,53 @@ it('loads the store management list (including pending ads) for the verified sto
   await getStoreAdvertisements(scope, { isApproved: false });
   expect(urls[1]).toContain('isApproved=false');
 });
+
+/* ----------------------- Submission outbox ----------------------- */
+import {
+  loadPendingSubmissions,
+  removePendingSubmission,
+  savePendingSubmissions,
+  upsertPendingSubmission,
+  type PendingAdSubmission,
+} from '../features/advertisements/domain/advertisement';
+
+function memoryStorage(initial: Record<string, string> = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      map.set(key, value);
+    },
+  };
+}
+
+const submission: PendingAdSubmission = {
+  storeId,
+  menuItemId: itemId,
+  imageUrl: '/uploads/advertisements/x.png',
+  description: '٢+١ مجانًا',
+  durationHours: 24,
+  queuedAt: 1000,
+  attempts: 1,
+};
+
+it('queues, dedupes by item, persists and removes pending ad submissions', () => {
+  const storage = memoryStorage();
+  savePendingSubmissions([submission], storage);
+  expect(loadPendingSubmissions(storage)).toEqual([submission]);
+
+  // Same item queued again -> attempts grow, still a single entry.
+  const again = upsertPendingSubmission([submission], { ...submission, attempts: 2 });
+  expect(again).toHaveLength(1);
+  expect(again[0].attempts).toBe(2);
+
+  // Another store's submission is independent.
+  const both = upsertPendingSubmission(again, { ...submission, storeId: otherStoreId });
+  expect(both).toHaveLength(2);
+  expect(removePendingSubmission(both, storeId, itemId)).toEqual([
+    { ...submission, storeId: otherStoreId },
+  ]);
+
+  // Corrupt storage degrades to an empty outbox, never a crash.
+  expect(loadPendingSubmissions(memoryStorage({ 'luqma.pendingAds.v1': '{bad' }))).toEqual([]);
+});

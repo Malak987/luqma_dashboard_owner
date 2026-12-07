@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSilentRefresh } from '../../lib/hooks';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -28,8 +29,11 @@ import {
 import type { MenuCategoryData, MenuCategoryInput } from '../menuCategories/api/menuCategory.types';
 import {
   createMenuItem,
+  getMenuItemCountsByCategory,
   getMenuItemsByCategory,
+  setMenuItemActive,
   updateMenuItem,
+  type MenuItemCategoryCounts,
 } from '../menuItems/api/menuItem.api';
 import type { MenuItemData, MenuItemInput } from '../menuItems/api/menuItem.types';
 import { MenuItemCard } from '../menuItems/ui/MenuItemCard';
@@ -73,14 +77,26 @@ export default function CategoriesPage() {
   const [itemDialogOpen, setItemDialogOpen] = useState(false);
   const [itemDialogMode, setItemDialogMode] = useState<'create' | 'edit'>('create');
   const [editingItem, setEditingItem] = useState<MenuItemData | null>(null);
+  const [togglingItemId, setTogglingItemId] = useState<string | null>(null);
+  const togglingItemRef = useRef(false);
+  // Real per-category item counts (active + hidden) from MenuItem/GetAll.
+  // The category DTO's itemsCount only counts active items, so these counts
+  // replace it wherever a "total items" number is shown. Null = not loaded
+  // (or failed) → fall back to the DTO counts.
+  const [itemCounts, setItemCounts] = useState<MenuItemCategoryCounts | null>(null);
 
   const runnerRef = useRef<ScopedRequestRunner | null>(null);
   if (!runnerRef.current) {
     runnerRef.current = new ScopedRequestRunner();
   }
+  const silentTickRef = useRef(false);
   const itemsRunnerRef = useRef<ScopedRequestRunner | null>(null);
   if (!itemsRunnerRef.current) {
     itemsRunnerRef.current = new ScopedRequestRunner();
+  }
+  const countsRunnerRef = useRef<ScopedRequestRunner | null>(null);
+  if (!countsRunnerRef.current) {
+    countsRunnerRef.current = new ScopedRequestRunner();
   }
   const togglingRef = useRef(false);
 
@@ -119,9 +135,54 @@ export default function CategoriesPage() {
             if (activeScopeKeyRef.current !== expectedScopeKey) {
               return;
             }
+            // Background tick: keep the last good list on failure.
+            if (silentTickRef.current) return;
             setCategories([]);
             setError(caught);
             setStatus('error');
+          },
+        },
+        { dedupe: !force },
+      );
+    },
+    [scope],
+  );
+
+  // Silent 60s background refresh — menu changes from elsewhere show up
+  // on their own; open category/item dialogs are never disturbed.
+  const silentRefreshCategories = useCallback(() => {
+    silentTickRef.current = true;
+    void loadCategories(true).finally(() => {
+      silentTickRef.current = false;
+    });
+  }, [loadCategories]);
+  useSilentRefresh(silentRefreshCategories, { paused: dialogOpen || itemDialogOpen });
+
+  const loadItemCounts = useCallback(
+    (force = false): Promise<void> => {
+      const countsRunner = countsRunnerRef.current!;
+      if (!scope) {
+        countsRunner.cancel();
+        setItemCounts(null);
+        return Promise.resolve();
+      }
+
+      const expectedScopeKey = `${scope.ownerId}:${scope.storeId}`;
+      return countsRunner.run(
+        (signal) => getMenuItemCountsByCategory(scope, signal),
+        {
+          onSuccess: (counts) => {
+            if (activeScopeKeyRef.current !== expectedScopeKey) {
+              return;
+            }
+            setItemCounts(counts);
+          },
+          onError: () => {
+            if (activeScopeKeyRef.current !== expectedScopeKey) {
+              return;
+            }
+            // Keep the DTO counts as a fallback; never block the page on this.
+            setItemCounts(null);
           },
         },
         { dedupe: !force },
@@ -225,6 +286,7 @@ export default function CategoriesPage() {
     itemsRunner.cancel();
     activeItemsKeyRef.current = null;
     togglingRef.current = false;
+    togglingItemRef.current = false;
 
     setCategories([]);
     setSelectedCategoryId(null);
@@ -234,12 +296,15 @@ export default function CategoriesPage() {
     setItemSearch('');
     setItemDialogOpen(false);
     setEditingItem(null);
+    setTogglingItemId(null);
     setError(null);
     setSearch('');
     setFilter('all');
     setDialogOpen(false);
     setEditingCategory(null);
     setTogglingId(null);
+
+    setItemCounts(null);
 
     if (!scope) {
       setStatus('idle');
@@ -248,26 +313,44 @@ export default function CategoriesPage() {
 
     setStatus('loading');
     void loadCategories(true);
+    void loadItemCounts(true);
 
     return () => {
       runner.cancel();
       itemsRunner.cancel();
+      countsRunnerRef.current?.cancel();
     };
-  }, [loadCategories, scope]);
+  }, [loadCategories, loadItemCounts, scope]);
 
   const activeCount = useMemo(
     () => categories.filter((item) => item.isActive).length,
     [categories],
   );
   const hiddenCount = categories.length - activeCount;
+
+  // Categories with corrected item counts (DTO itemsCount counts active
+  // items only; the real counts include hidden items too).
+  const displayCategories = useMemo(() => {
+    if (!itemCounts) {
+      return categories;
+    }
+    return categories.map((category) => ({
+      ...category,
+      itemsCount: itemCounts.byCategoryId[category.id.toLowerCase()] ?? 0,
+    }));
+  }, [categories, itemCounts]);
+
   const totalItemsCount = useMemo(
-    () => categories.reduce((sum, item) => sum + item.itemsCount, 0),
-    [categories],
+    () =>
+      itemCounts
+        ? itemCounts.total
+        : categories.reduce((sum, item) => sum + item.itemsCount, 0),
+    [categories, itemCounts],
   );
 
   const filteredCategories = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return categories.filter((item) => {
+    return displayCategories.filter((item) => {
       if (filter === 'active' && !item.isActive) {
         return false;
       }
@@ -281,7 +364,7 @@ export default function CategoriesPage() {
         item.nameAr.toLowerCase().includes(query) || item.nameEn.toLowerCase().includes(query)
       );
     });
-  }, [categories, filter, search]);
+  }, [displayCategories, filter, search]);
 
   const suggestedOrder = useMemo(() => {
     if (categories.length === 0) {
@@ -365,6 +448,42 @@ export default function CategoriesPage() {
     }
   };
 
+  const handleToggleItem = async (item: MenuItemData, nextActive: boolean) => {
+    if (!scope || !selectedCategory || togglingItemRef.current) {
+      return;
+    }
+
+    const requestScopeKey = `${scope.ownerId}:${scope.storeId}`;
+    const targetCategory = selectedCategory;
+    togglingItemRef.current = true;
+    setTogglingItemId(item.id);
+
+    try {
+      await setMenuItemActive(scope, targetCategory, item.id, nextActive);
+      if (activeScopeKeyRef.current !== requestScopeKey) {
+        return;
+      }
+      toast(t('menuItems.toggleSuccess'), 'success');
+      await Promise.all([
+        loadItemsForCategory(targetCategory, true),
+        loadCategories(true),
+      ]);
+    } catch (caught) {
+      if (activeScopeKeyRef.current !== requestScopeKey) {
+        return;
+      }
+      const forbidden =
+        caught instanceof ApiError &&
+        (caught.kind === 'forbidden' || caught.kind === 'ownership-unverified');
+      toast(forbidden ? t('menuItems.forbiddenError') : t('menuItems.toggleError'), 'error');
+    } finally {
+      if (activeScopeKeyRef.current === requestScopeKey) {
+        togglingItemRef.current = false;
+        setTogglingItemId(null);
+      }
+    }
+  };
+
   const filteredItems = useMemo(() => {
     const query = itemSearch.trim().toLowerCase();
     if (!query) {
@@ -433,6 +552,7 @@ export default function CategoriesPage() {
     await Promise.all([
       loadItemsForCategory(targetCategory, true),
       loadCategories(true),
+      loadItemCounts(true),
     ]);
   };
 
@@ -713,6 +833,10 @@ export default function CategoriesPage() {
                           key={item.id}
                           item={item}
                           onEdit={openEditItem}
+                          onToggleActive={(entry, nextActive) =>
+                            void handleToggleItem(entry, nextActive)
+                          }
+                          toggling={togglingItemId === item.id}
                         />
                       ))}
                     </div>
@@ -744,6 +868,7 @@ export default function CategoriesPage() {
             mode={itemDialogMode}
             category={selectedCategory}
             item={editingItem}
+            scope={scope}
             onClose={() => {
               setItemDialogOpen(false);
               setEditingItem(null);

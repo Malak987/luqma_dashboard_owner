@@ -177,11 +177,12 @@ describe('Menu UI rendering, security hygiene, and RTL/LTR localization', () => 
     expect(html.toLowerCase()).not.toContain('delete');
   });
 
-  it('renders MenuItemCard with neutral compareAtPrice, weight summary, options/addons counts, locked SetActive, and zero UUIDs', () => {
+  it('renders MenuItemCard with neutral compareAtPrice, weight summary, options/addons counts, enabled SetActive, and zero UUIDs', () => {
     const htmlEn = renderWithI18n(
       createElement(MenuItemCard, {
         item: sampleItem,
         onEdit: () => undefined,
+        onToggleActive: () => undefined,
       }),
       'en',
     );
@@ -192,7 +193,7 @@ describe('Menu UI rendering, security hygiene, and RTL/LTR localization', () => 
     expect(htmlEn).not.toMatch(/\d+%\s*off/i);
     expect(htmlEn).toContain('1 options');
     expect(htmlEn).toContain('1 add-ons');
-    expect(htmlEn).toContain('Status toggle locked');
+    expect(htmlEn).not.toContain('Status toggle locked');
     expect(htmlEn).not.toContain(item1Id);
     expect(htmlEn).not.toContain(cat1Id);
     expect(htmlEn).not.toContain('opt-uuid-hidden');
@@ -203,22 +204,24 @@ describe('Menu UI rendering, security hygiene, and RTL/LTR localization', () => 
       createElement(MenuItemCard, {
         item: sampleItem,
         onEdit: () => undefined,
+        onToggleActive: () => undefined,
       }),
       'ar',
     );
 
     expect(htmlAr).toContain('كباب فحم');
     expect(htmlAr).toContain('السعر المرجعي');
-    expect(htmlAr).toContain('تبديل الحالة مقفل');
+    expect(htmlAr).not.toContain('تبديل الحالة مقفل');
   });
 
-  it('renders MenuItemFormDialog in Create mode with disabled UploadIcon and in Edit mode with locked Update notice', () => {
+  it('renders MenuItemFormDialog in Create mode with enabled image upload and in Edit mode with enabled update', () => {
     const createHtml = renderWithI18n(
       createElement(MenuItemFormDialog, {
         open: true,
         mode: 'create',
         category: cat1,
         item: null,
+        scope: scopeA,
         onClose: () => undefined,
         onSubmit: async () => undefined,
       }),
@@ -227,7 +230,8 @@ describe('Menu UI rendering, security hygiene, and RTL/LTR localization', () => 
 
     expect(createHtml).toContain('Add menu item');
     expect(createHtml).toContain('Category: Grills');
-    expect(createHtml).toContain('Direct icon upload is disabled');
+    expect(createHtml).toContain('Upload image');
+    expect(createHtml).not.toContain('Direct icon upload is disabled');
     expect(createHtml).toContain('Create item');
 
     const editHtml = renderWithI18n(
@@ -236,6 +240,7 @@ describe('Menu UI rendering, security hygiene, and RTL/LTR localization', () => 
         mode: 'edit',
         category: cat1,
         item: sampleItem,
+        scope: scopeA,
         onClose: () => undefined,
         onSubmit: async () => undefined,
       }),
@@ -244,8 +249,8 @@ describe('Menu UI rendering, security hygiene, and RTL/LTR localization', () => 
 
     expect(editHtml).toContain('تعديل صنف قائمة');
     expect(editHtml).toContain('كباب فحم');
-    expect(editHtml).toContain('تم تعطيل حفظ التعديلات');
-    expect(editHtml).toContain('disabled=""');
+    expect(editHtml).not.toContain('تم تعطيل حفظ التعديلات');
+    expect(editHtml).toContain('رفع صورة');
   });
 });
 

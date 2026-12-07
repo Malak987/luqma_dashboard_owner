@@ -21,6 +21,9 @@
 
 .heroTitle {
   margin: 0;
+  /* The global heading color (dark burgundy on light surfaces) would be
+     invisible on this burgundy hero — the title must stay white. */
+  color: #fff;
   font-size: 24px;
   font-weight: 800;
   line-height: 1.3;

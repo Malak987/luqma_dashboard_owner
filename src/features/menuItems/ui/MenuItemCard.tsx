@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
 import { Layers, Lock, Pencil, PlusCircle, Scale, UtensilsCrossed } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
+import { SafeImage } from '../../../components/ui/SafeImage';
 import { Badge, Switch } from '../../../components/ui/Primitives';
 import { useI18n } from '../../../i18n/context';
 import { resolveAssetUrl } from '../../../lib/api/media';
@@ -23,7 +23,6 @@ export function MenuItemCard({
   toggling = false,
 }: MenuItemCardProps) {
   const { t, locale } = useI18n();
-  const [imageError, setImageError] = useState(false);
 
   const primaryName = locale === 'ar' ? item.nameAr || item.nameEn : item.nameEn || item.nameAr;
   const secondaryName = locale === 'ar' ? item.nameEn : item.nameAr;
@@ -35,21 +34,22 @@ export function MenuItemCard({
       : item.descriptionEn || item.descriptionAr;
 
   const imageSrc = resolveAssetUrl(item.imageUrl);
-  useEffect(() => {
-    setImageError(false);
-  }, [imageSrc]);
   const canToggle = MENU_ITEM_MUTATION_PERMISSIONS.setActive && Boolean(onToggleActive);
 
   return (
     <article className={styles.card}>
       <div className={styles.media}>
-        {imageSrc && !imageError ? (
-          <img
+        {imageSrc ? (
+          <SafeImage
             src={imageSrc}
             alt={primaryName}
             className={styles.image}
             loading="lazy"
-            onError={() => setImageError(true)}
+            fallback={
+              <span className={styles.fallback} aria-hidden="true">
+                <UtensilsCrossed size={22} strokeWidth={1.6} />
+              </span>
+            }
           />
         ) : (
           <span className={styles.fallback} aria-hidden="true">

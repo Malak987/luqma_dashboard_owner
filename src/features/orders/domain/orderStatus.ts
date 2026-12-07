@@ -1,3 +1,5 @@
+import { ApiError } from '../../../lib/api/errors';
+
 /** Order enum values verified by the supplied Owner API contract (2026-12-02). */
 
 export type OrderStatus =
@@ -206,6 +208,20 @@ export function adaptMockOrderStatus(value: string): OrderStatus {
  */
 export function canAssignDeliveryDriver(status: OrderStatus, type: OrderType): boolean {
   return type === 'delivery' && status === 'ready';
+}
+
+/**
+ * Picks the toast for a failed status update / driver assignment. A 5xx from
+ * the API means the update service itself is down (the order was NOT changed),
+ * which deserves an honest message instead of a generic "try again".
+ */
+export function updateFailureToastKey(
+  error: unknown,
+  fallback: 'orders.updateError' | 'orders.driverAssignError',
+): 'orders.serverUnavailable' | 'orders.updateError' | 'orders.driverAssignError' {
+  return error instanceof ApiError && typeof error.status === 'number' && error.status >= 500
+    ? 'orders.serverUnavailable'
+    : fallback;
 }
 
 export function allowedOwnerStatuses(status: OrderStatus, type: OrderType): OrderStatus[] {

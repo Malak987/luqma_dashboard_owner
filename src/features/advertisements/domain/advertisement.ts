@@ -120,6 +120,81 @@ export function shouldDeactivatePromoItem(
   return schedule.itemActivated && (!ad.isApproved || !ad.isActive);
 }
 
+/**
+ * A promo submission that could not reach the server yet. The promo item
+ * is already created (inactive); the ad itself is queued on this device
+ * and flushed automatically when Advertisement/Create answers again, so
+ * the owner's work is never lost to a server outage.
+ */
+export interface PendingAdSubmission {
+  storeId: string;
+  menuItemId: string;
+  imageUrl: string;
+  description: string;
+  durationHours: number;
+  queuedAt: number;
+  attempts: number;
+}
+
+const PENDING_KEY = 'luqma.pendingAds.v1';
+
+export function loadPendingSubmissions(
+  storage: Pick<Storage, 'getItem'> | null = safeStorage(),
+): PendingAdSubmission[] {
+  if (!storage) return [];
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(PENDING_KEY) ?? '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is PendingAdSubmission =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as PendingAdSubmission).storeId === 'string' &&
+        typeof (item as PendingAdSubmission).menuItemId === 'string' &&
+        typeof (item as PendingAdSubmission).imageUrl === 'string' &&
+        typeof (item as PendingAdSubmission).description === 'string' &&
+        typeof (item as PendingAdSubmission).durationHours === 'number',
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function savePendingSubmissions(
+  submissions: readonly PendingAdSubmission[],
+  storage: Pick<Storage, 'setItem'> | null = safeStorage(),
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(PENDING_KEY, JSON.stringify(submissions.slice(-20)));
+  } catch {
+    // Non-fatal: the wizard keeps the created item id for a manual retry.
+  }
+}
+
+export function upsertPendingSubmission(
+  submissions: readonly PendingAdSubmission[],
+  submission: PendingAdSubmission,
+): PendingAdSubmission[] {
+  return [
+    ...submissions.filter(
+      (item) =>
+        !(item.storeId === submission.storeId && item.menuItemId === submission.menuItemId),
+    ),
+    submission,
+  ];
+}
+
+export function removePendingSubmission(
+  submissions: readonly PendingAdSubmission[],
+  storeId: string,
+  menuItemId: string,
+): PendingAdSubmission[] {
+  return submissions.filter(
+    (item) => !(item.storeId === storeId && item.menuItemId === menuItemId),
+  );
+}
+
 const SCHEDULE_KEY = 'luqma.promoSchedules.v1';
 
 function safeStorage(): Storage | null {

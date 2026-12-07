@@ -370,8 +370,12 @@ export function mapOrder(value: unknown, scope?: OwnerStoreScope | null): Order 
     lines: parseOrderLines(record),
     subtotal,
     deliveryFee: firstNumber(record, ['deliveryFee']),
-    serviceFee: firstNumber(record, ['serviceFee']),
-    discount: firstNumber(record, ['discount']),
+    // Table (dine-in) service: the backend charges the store-set
+    // percentage into `taxAmount` on the order (verified live in Order
+    // payloads); older shapes called it `serviceFee`. Offer discounts
+    // land in `discountAmount` when Checkout carries an `offerId`.
+    serviceFee: firstNumber(record, ['serviceFee', 'taxAmount']),
+    discount: firstNumber(record, ['discount', 'discountAmount']),
     total,
     createdAt: parseCreatedAt(record),
     address: parseAddressText(record),

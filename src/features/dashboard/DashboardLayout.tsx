@@ -107,7 +107,9 @@ export function DashboardLayout() {
         <Topbar onOpenMenu={() => setSidebarOpen(true)} />
 
         <main ref={mainRef} id="main-content" className={styles.content} tabIndex={-1}>
-          <ErrorBoundary fallback={<RouteErrorFallback />}>
+          {/* Keyed by route: a crash on one screen must never stick to the
+              rest of the dashboard — leaving the page remounts the boundary. */}
+          <ErrorBoundary key={location.pathname} fallback={<RouteErrorFallback />}>
             <Suspense fallback={<PageSkeleton />}>
               <div key={location.pathname} className={styles.pageTransition}>
                 <Outlet />

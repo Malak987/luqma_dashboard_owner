@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSilentRefresh } from '../../lib/hooks';
+import { SafeImage } from '../../components/ui/SafeImage';
 import {
   CalendarDays,
   Clock3,
@@ -97,11 +99,13 @@ function OverviewContent() {
   const [error, setError] = useState(false);
   const requestRef = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     if (!scope) return;
     const requestId = ++requestRef.current;
-    setLoading(true);
-    setError(false);
+    if (!silent) {
+      setLoading(true);
+      setError(false);
+    }
     try {
       const [allOrders, recentPage, mySummary] = await Promise.all([
         getAllOrders(scope),
@@ -112,16 +116,20 @@ function OverviewContent() {
       setOrders(allOrders);
       setRecentOrders(recentPage.orders);
       setSummary(mySummary);
+      if (silent) setError(false);
     } catch {
-      if (requestRef.current === requestId) setError(true);
+      if (requestRef.current === requestId && !silent) setError(true);
     } finally {
-      if (requestRef.current === requestId) setLoading(false);
+      if (requestRef.current === requestId && !silent) setLoading(false);
     }
   }, [scope]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Silent 60s background refresh — KPIs and charts update in place.
+  useSilentRefresh(() => load(true), { paused: loading });
 
   const analytics = useMemo(() => analyzeOrders(orders), [orders]);
 
@@ -665,12 +673,17 @@ function OverviewContent() {
                           : undefined;
                         const src = raw ? resolveAssetUrl(raw) : null;
                         return src ? (
-                          <img
+                          <SafeImage
                             className={styles.itemThumb}
                             src={src}
                             alt=""
                             loading="lazy"
                             decoding="async"
+                            fallback={
+                              <span className={styles.itemThumbFallback} aria-hidden="true">
+                                <UtensilsCrossed size={17} strokeWidth={1.7} />
+                              </span>
+                            }
                           />
                         ) : (
                           <span className={styles.itemThumbFallback} aria-hidden="true">

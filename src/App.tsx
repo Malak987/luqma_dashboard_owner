@@ -13,6 +13,7 @@ const OrdersPage = lazy(() => import('./features/orders/OrdersPage'));
 const RatingsPage = lazy(() => import('./features/ratings/RatingsPage'));
 const CommissionPage = lazy(() => import('./features/commission/CommissionPage'));
 const AdvertisementsPage = lazy(() => import('./features/advertisements/ui/AdvertisementsPage'));
+const OffersPage = lazy(() => import('./features/offers/ui/OffersPage'));
 const TablesPage = lazy(() => import('./features/tables/TablesPage'));
 const DeliveryDriversPage = lazy(() => import('./features/deliveryDrivers/DeliveryDriversPage'));
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
@@ -36,6 +37,7 @@ export default function App() {
           <Route path="ratings" element={<RatingsPage />} />
           <Route path="commission" element={<CommissionPage />} />
           <Route path="advertisements" element={<AdvertisementsPage />} />
+          <Route path="offers" element={<OffersPage />} />
           <Route path="categories" element={<CategoriesPage />} />
           <Route path="tables" element={<TablesPage />} />
           <Route path="delivery-drivers" element={<DeliveryDriversPage />} />

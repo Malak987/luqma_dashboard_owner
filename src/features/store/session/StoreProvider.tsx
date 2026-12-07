@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useSilentRefresh } from '../../../lib/hooks';
 import { ApiError } from '../../../lib/api/errors';
 import { ScopedRequestRunner } from '../../../lib/scopedRequest';
 import { useSession } from '../../auth/session/context';
@@ -92,6 +93,14 @@ export function StoreProvider({
 
     await loadStore(scope, true, false);
   }, [loadStore, scope]);
+
+  // Silent 60s store-status refresh (open/closed, active flag, working
+  // hours) — preserves the current store on any background failure and
+  // never flips the card into a loading state.
+  const silentStoreRefresh = useCallback(async () => {
+    if (scope) await loadStore(scope, false, true);
+  }, [loadStore, scope]);
+  useSilentRefresh(silentStoreRefresh, { paused: saving });
 
   const clearSaveError = useCallback(() => setSaveError(null), []);
 

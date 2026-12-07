@@ -116,6 +116,10 @@
   color: var(--inactive);
 }
 
+.fileInput {
+  display: none;
+}
+
 .rowInput {
   width: 100%;
   min-width: 0;

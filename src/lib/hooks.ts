@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 export function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => {
@@ -80,4 +80,45 @@ export function useBodyScrollLock(locked: boolean): void {
       document.body.style.overflow = previous;
     };
   }, [locked]);
+}
+
+/**
+ * Silent background refresh: re-runs `refresh` every `intervalMs`
+ * (default 60s) with NO loading UI — the page keeps its scroll position,
+ * filters, selection and open dialogs. Ticks are skipped while the tab
+ * is hidden or while `paused` (a dialog is open or a mutation is in
+ * flight). Becoming visible again triggers one catch-up refresh.
+ * The refresh callback itself is responsible for staying silent:
+ * no skeletons, no error toasts on background ticks.
+ */
+export function useSilentRefresh(
+  refresh: () => void | Promise<void>,
+  options: { intervalMs?: number; paused?: boolean } = {},
+): void {
+  const { intervalMs = 60_000, paused = false } = options;
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+
+  useEffect(() => {
+    let running = false;
+    const tick = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (pausedRef.current || running) return;
+      running = true;
+      void Promise.resolve(refreshRef.current()).finally(() => {
+        running = false;
+      });
+    };
+    const interval = window.setInterval(tick, intervalMs);
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) tick();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [intervalMs]);
 }

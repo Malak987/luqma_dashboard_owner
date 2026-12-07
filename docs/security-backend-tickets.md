@@ -2,7 +2,9 @@
 
 ---
 
-## 🔴 BUG-01 (عاجل — وظيفي): `PUT /api/Order/UpdateStatus/{id}` يرجع 500 لكل الطلبات
+## ✅ BUG-01 (اتصلّح — تحقق حي 2026-12-06): `PUT /api/Order/UpdateStatus/{id}` كان يرجع 500 لكل الطلبات
+
+> **الحالة: مغلقة.** إعادة فحص حي 2026-12-06: `PUT /api/Order/UpdateStatus/3bb71cf5-48f4-4ab2-b656-8f92c9c793c4` بـ `{"status":6}` رجّع 200 «تم تحديث حالة الطلب بنجاح» والحالة اتحفظت فعلًا (status=6 عند إعادة القراءة). أزرار تقدم/إلغاء الطلبات في الداش بوردين بتشتغل دلوقتي (اتحقق من واجهة السوبر أدمن نفسها 2026-12-06: قبول طلب ماروسكا + تعيين سائق + Toast نجاح). ملحوظة عقد حالية: قبول طلب **توصيل** بدون `deliveryDriverId` يرجع 400 «يجب اختيار سائق التوصيل عند قبول طلب التوصيل» — اللوحتين بيتعاملوا مع ده (الأونر قبول+تعيين ذرّي، والسوبر أدمن بقى يفتح اختيار سائق قبل القبول/الجاهزية). الوصف التاريخي أسفله يوثّق الخلل وقت الإبلاغ.
 
 **النوع:** Regression على بيئة الإنتاج
 **الأولوية:** حرجة — كل تحديثات حالة الطلبات (قبول/إلغاء/تجهيز/توصيل) متوقفة فعليًا، واللوحة تعرض خطأ ولا تُكمل أي عملية.
@@ -20,6 +22,12 @@ curl -s -X PUT https://luqma-api.runasp.net/api/Order/UpdateStatus/$ORDER_ID \
 # المتوقع حاليًا: 500 فارغ، والحالة لا تتغيّر (تظل 0)
 # المطلوب: 200 وتتحوّل الحالة إلى 6 (ملغي) — وكذلك 400 للقيم الباطلة
 ```
+
+### تحديث 2026-12-03 (فحص حي بتوكن Super Admin)
+أُعيد الاختبار بتوكن **Super Admin** على طلب اختبار حقيقي (إلغاء، status 6): نفس النتيجة **500 فارغ** والحالة لا تتغيّر — العطل عام لكل الأدوار، وحتى معرّف غير موجود يرجع 500 بدل 404، ما يعني الاستثناء يحدث قبل التحقق من وجود الطلب.
+
+### تحديث 2026-12-04 (إعادة فحص شامل — العطل مستمر)
+أُعيدت المصفوفة كاملة: مالك + Super Admin × (طلب حقيقي Pending/Delivered/Cancelled، معرّف غير موجود) × (`{status:1}`، `{status:1,deliveryDriverId}`، نفس الحالة no-op) — **الكل 500 فارغ**. ملحوظة تشخيصية جديدة: `{status:"1"}` كنص يرجع 400 تحقق (ProblemDetails) سليم، يعني ربط النموذج (model binding) شغال والاستثناء داخل الـ handler نفسه بعد نجاح التحقق. وPOST على نفس المسار يرجع 405 (المسار PUT فقط كما هو موثّق). **حالة الفرونت:** طلبات اللوحة صحيحة وموثّقة (اتأكدت في المتصفح بجسم الطلب)، ودلوقتي اللوحة بتعرض رسالة صريحة عند 5xx («خدمة تحديث الطلبات متوقفة من جهة الخادم، وحالة الطلب لم تتغيّر») بدل «حاول مرة أخرى» العامة — لكن لا يوجد أي إصلاح ممكن من جهة الفرونت، والإصلاح لازم يكون في السيرفر.
 
 ### الإصلاح المقترح
 - مراجعة سجل استثناءات السيرفر حول وقت أول 500 بعد آخر نشر، وإصلاح المسار (غالبًا خدمة الإشعارات/FCM عند غياب توكن جهاز للعميل — يجب أن يكون فشل الإشعار غير قاتل للعملية).
@@ -76,7 +84,9 @@ curl -s -X PUT https://luqma-api.runasp.net/api/Order/UpdateStatus/$ORDER_ID \
 
 ---
 
-## 🔴 BUG-03 (وظيفي): `POST /api/Advertisement/Create` يرجع 500 بعد تحديث نظام الموافقات
+## ✅ BUG-03 (اتصلّح — متحقق حيًّا 2026-12-04/05): `POST /api/Advertisement/Create` كان يرجع 500 بعد تحديث نظام الموافقات
+
+> **الحالة: مغلقة.** الباك إند أصلح إنشاء الإعلانات؛ دورة (إنشاء ← موافقة سوبر أدمن ← تفعيل صنف العرض ← ظهور للعملاء) اتحققت حيًّا أكثر من مرة (ماروسكا #1/#2، عرض الكومبو 250/400). صندوق الصادر المحلي فضل كشبكة أمان فقط.
 
 **النوع:** Regression على بيئة الإنتاج
 **الأولوية:** عالية — إنشاء أي إعلان جديد متوقف تمامًا، رغم أن بقية منظومة الإعلانات تعمل (`GetStoreAdvertisements` 200، و`Approve` يرفض غير الأدمن 403 كما يجب).
@@ -100,6 +110,11 @@ curl -s -X POST https://luqma-api.runasp.net/api/Advertisement/Create \
 - [ ] إنشاء إعلان صحيح يرجع 200 ويظهر في `GetStoreAdvertisements` بحالة غير معتمدة.
 - [ ] لا يظهر في قوائم العملاء قبل الموافقة، ويظهر بعد `Approve`.
 - [ ] اختبار تكامل: إنشاء ← موافقة ← ظهور.
+
+### تحديث 2026-12-03 (فحص حي بتوكن Super Admin)
+- `POST /api/Advertisement/Create` يرجع **500 أيضًا بتوكن Super Admin** وعلى مطعم/صنف تم إنشاؤهما بنجاح خصيصًا للفحص — العطل عام لكل الأدوار وليس صلاحيات.
+- `PUT /api/Advertisement/Approve/{id}` على إعلان غير موجود يرجع **500** بدل 404 بتوكن الأدمن — مسار الموافقة نفسه غالبًا يستثني قبل/أثناء جلب الإعلان؛ لا توجد أي إعلانات حاليًا في النظام (`GetAll` و`GetStoreAdvertisements` = 0) فتعذّر اختبار موافقة ناجحة.
+- ملاحظة تحقق مرتبطة: `POST /api/Store/Create` يرفض بدون `iconUrl` برسالة 400 واضحة («صورة الأيقونة مطلوبة») — سلوك سليم، والواجهة الآن تفرضه قبل الإرسال.
 
 ### Endpoints جديدة لاحظناها وتم التعامل معها في اللوحة
 - `GET /api/Advertisement/GetStoreAdvertisements` — أصبح مصدر قائمة إدارة إعلانات المالك (تشمل المعلّقة).
@@ -251,3 +266,107 @@ curl -s -X POST https://luqma-api.runasp.net/api/Account/Login \
 - عزل الملاك: توكن مالك لا يصل لأي بيانات مطعم آخر (400 «غير مصرح»)، والعميل ممنوع من كل نقاط المالك (403)، والمالك ممنوع من نقاط الأدمن (403).
 - رفع الملفات يرفض أي صيغة غير png/jpg/jpeg/webp (بما فيها SVG التنفيذي).
 - رسالة الدخول الفاشل موحّدة لا تكشف وجود الحساب، ولا تسريب stack traces في أي رد.
+
+### تحديث 2026-12-03 (إعادة فحص حي — مصادر متعددة)
+- أُعيد فحص `Create` بتوكنات: مالك، مالك آخر، وSuper Admin — كلها 500.
+- متغيرات مفحوصة: `imageUrl` مرفوعة عبر `UploadImage` مقابل https خارجية، `isActive` true/false، `durationHours` 1/24، الصنف المنشّط/الموقوف — كلها 500 ولا يُحفظ أي إعلان (`GetStoreAdvertisements` = 0 بعد كل محاولة).
+- `description: null` يرجع 400 (التحقق يعمل) — الخلل داخل مسار الحفظ نفسه.
+- **التخفيف من جهة الفرونت (منفَّذ):** لوحة الأونر تحتفظ الآن بقائمة «صندوق صادر» محلية: عند فشل الإنشاء بعد إنشاء صنف العرض (موقوفًا)، يُحفظ الإرسال كاملًا (صورة/وصف/صنف/مدة) ويُرسل تلقائيًا كل دقيقة وعند فتح صفحة الإعلانات فور رجوع الخدمة، ثم يدخل دورة موافقة الأدمن كالمعتاد. لا يضيع أي شغل مالك، ولا تُنشأ أصناف مكررة.
+
+### تحديث 2026-12-03 (فحص حي ثالث — المشكلة ما زالت قائمة)
+- الساعة ~20:19: إنشاء إعلان بنفس الحمولة المعتمدة من Swagger (`SaveAdvertisementRequest`) يرجع **500 فارغ**، و`GetStoreAdvertisements` بعده = 0 وإجمالي إعلانات المنصة = 0.
+- متغيرات أُعيد فحصها اليوم: حذف `imageUrl` / `description` / `durationHours`، `isActive` الحالتان، توكن Super Admin — كلها 500.
+- **النتيجة للمستخدم:** أي إعلان يُنشأ من لوحة الأونر يبقى في صندوق الصادر المحلي (`luqma.pendingAds.v1`) ولا يمكن أن يظهر في صفحة السوبر أدمن قبل إصلاح هذا الـ endpoint؛ ولوحة الأدمن تعرض الحالة الحقيقية (لا إعلانات بانتظار الموافقة) بدل بيانات وهمية.
+- أولوية قصوى: هذا الـ endpoint هو الحلقة الوحيدة المكسورة في دورة (رفع إعلان ← موافقة أدمن ← تفعيل صنف العرض)، وكل ما عداه مُختبَر وشغال.
+
+## 🟠 BUG-04 (وظيفي): لا يوجد endpoint لتعديل التصنيفات الرئيسية `MainCategory`
+
+**الوصف:** الـ Swagger فيه `MainCategory` (Create/GetAll/SetActive/UploadIcon) فقط — لا يوجد `Update`. جرّبنا حيًّا كل الصيغ المحتملة (`PUT/POST /Update/{id}`، `PUT /{id}`، `/Edit/{id}`) وكلها **404**. بالتالي لا يمكن تعديل اسم/أيقونة/ترتيب تصنيف رئيسي قائم من لوحة السوبر أدمن؛ بينما `Cuisine/Update` موجود وشغال كنموذج جاهز للنسخ.
+
+**الإصلاح المطلوب:** إضافة `PUT /api/MainCategory/Update/{id}` بنفس عقد `SaveMainCategoryRequest` الحالي، وإرجاع 404 للمعرّفات غير الموجودة.
+
+**حالة الفرونت:** واجهة التعديل في السوبر أدمن مبنية ومربوطة على هذا المسار؛ ستعمل فور نشره دون أي تغيير. (أُصلح أيضًا باگ قديم كان بيحوّل «تعديل» تصنيف رئيسي إلى إنشاء نسخة مكررة.)
+
+### تحديث 2026-12-03 (جرد حي كامل لقسم الإعلانات بالدورين)
+- `UploadImage` 200 ويرفع فعليًا؛ `Create` 500 للمالك والأدمن؛ لا يُحفظ أي إعلان أبدًا (`GetAll`/`GetStoreAdvertisements` = 0).
+- `Approve/{معرّف غير موجود}`: مالك 403 (سليم)، أدمن **500** (المفروض 404). وبدون Content-Length الخادم يرد 411 قبل ما يوصل للتطبيق.
+- `Update`/`Delete` لمعرّف غير موجود: 400 بدل 404. `GetById` وحده بيرجع 404 صح.
+- ملحوظة صلاحيات: المالك يقدر ينادي `GetAll` ويشوف إعلانات كل المنصة (200) — يُفضّل قصره على الأدمن.
+
+## 🟡 BUG-05 (بيانات): `MenuCategory.itemsCount` بيعدّ الأصناف النشطة فقط
+
+**الوصف (مُتحقق حيًّا 2026-12-04):** حقل `itemsCount` في رد `MenuCategory/GetAll` لا يساوي عدد أصناف الفئة الفعلي. مثال حي (مطعم Marouska): فئة «ساندويتشات وبرجر» فيها 12 صنفًا (10 نشطة + 2 مخفية) و`GetByCategory/{id}` يرجّع الـ12 كلهم، لكن `itemsCount` = 10. وإجمالي الفئات = 64 بينما أصناف المطعم الفعلية 66 (`MenuItem/GetAll` → `totalCount=66`). الحقل إذن يعدّ النشط فقط رغم اسمه العام.
+
+**الأثر:** أي واجهة تعرض «إجمالي الأصناف» من هذا الحقل تعرض رقمًا ناقصًا، وكارت الفئة (10) بيتناقض مع قائمة أصنافها (12).
+
+**الإصلاح المطلوب:** جعل `itemsCount` يعدّ كل الأصناف (نشطة + مخفية)، أو إضافة حقل منفصل `activeItemsCount` وتسمية الحالي بوضوح.
+
+**حالة الفرونت (لوحة الأونر):** تم التحايل من جهة الواجهة — الصفحة بتحسب العدّادات الحقيقية من `MenuItem/GetAll` (كل الصفحات) وبتعرض 66 وكارت الفئة 12 بما يطابق القوائم. يفضل الإصلاح في السيرفر وإزالة التحايل لاحقًا.
+
+## تحديث 2026-12-04 (إعادة اختبار شامل للوحة الأونر)
+
+- **MenuItem Update/SetActive/UploadIcon شغالة للأونر فعليًا** (own-store 200، ومتجر آخر 400 «غير مصرح: هذا المحل ليس ملكك») — كانت مقفولة في الفرونت بانتظار التحقق، واتفعّلت بعد التحقق الحي (تعديل/تفعيل/رفع صورة من صفحة الفئات). `Store/Update|SetActive|UploadIcon` ما زالت 403 للأونر (أدمن فقط) وحظرها في الفرونت سليم.
+- اتصلّح في الفرونت: عنوان ترحيب النظرة العامة كان غير مقروء (لون غامق على خلفية عنابية)، وإيرادات صفحة الطلبات كانت بتحسب الطلبات الملغية (2,615 بدل 2,305) وبقت تستبعد الملغي زي باقي اللوحة.
+
+### تحديث 2026-12-04 (تجربة حاسمة: طلب جديد كليًا)
+اتعمل طلب جديد فعليًا الآن (Checkout ناجح، طلب استلام على متجر «وصاية» من حساب مختلف تمامًا)، وأول تحديث حالة له `{status:1}` رجع **500 فارغ** وبقى Pending. النتيجة: العطل **مش** مرتبط ببيانات قديمة ولا بعميل معين ولا بمتجر معين — الـ handler مكسور لكل طلبات النظام بعد آخر نشر، بينما الـ Checkout نفسه والكتابات التانية (MenuItem) شغالة. الانهيار بيحصل في ~0.5 ثانية (مش timeout لخدمة خارجية). أماكن البحث بالترتيب: (1) أي خطوة بعد الحفظ داخل `UpdateOrderStatus` (إشعار FCM/SignalR/عمولة) بتضرب لكل الحالات بما فيها الإلغاء ونفس الحالة؛ (2) جلب الطلب بـ `First()` بدل `FirstOrDefault()` (بيفسر 500 للمعرّفات غير الموجودة بدل 404). إصلاح مقترح إضافي: تغليف خطوات ما بعد الحفظ في try/catch مستقل وتسجيل الاستثناء بدل ابتلاعه.
+
+### BUG-06 — Owner cannot set own store percentages (Store/Update is admin-only)
+- Discovered: 2026-12-06, while wiring the new table-service percentage
+  (`taxPercentage` on the Store) into both dashboards.
+- Evidence: `PUT /api/Store/Update/{ownStoreId}` as the store's Owner with a
+  full valid body (identical data, only `taxPercentage: 7`) → **403**, value
+  unchanged on re-read. Same result for SetActive/UploadIcon (verified
+  2026-12-03). There is no narrower endpoint (no SetTaxPercentage route in
+  swagger v5, 92 paths).
+- Impact: the backend charges the store-set table-service percentage into
+  order `taxAmount`, but the person who is supposed to set it — the store
+  owner — cannot. Only a Super Admin can, via Store/Update.
+- Ask: either allow Owners to update their own store's commercial fields
+  (`taxPercentage`, `deliveryFee`, `deliveryTimeMinutes`, hours) with the
+  same ownership check used by MenuItem (`400 «هذا المحل ليس ملكك»` for
+  foreign stores), or add a dedicated `PUT /api/Store/SetCommercials/{id}`.
+- Frontend state: Owner dashboard shows the current percentage read-only
+  (Settings → Restaurant card) with a note; Super Admin dashboard edits it
+  in the store form («نسبة خدمة الترابيزات»).
+
+### BUG-07 — Owner cannot close/open own store ("busy mode" self-pause)
+- Discovered: 2026-12-07 — the user asked whether a store can close itself
+  during a rush / after reaching order capacity.
+- Evidence (live probes, owner's own store `[WEB TEST] Owner Link Diner`
+  73e02e81-4f3c-4c94-b23f-877307274f4b):
+  - `PUT /api/Store/SetActive/{id}` `{isActive:true}` as Owner → **403**.
+  - `PUT /api/Store/Update/{id}` `{isActive:false}` as Owner → **403**.
+  - Same calls as SuperAdmin → 200 («تم تفعيل المحل» / «تم إيقاف المحل»).
+  - The Store DTO has no busy/pause flag: only `isActive` + schedule-based
+    computed `isOpenNow` (from `openTime`/`closeTime`). Swagger v7 (fetched
+    2026-12-07) = v6, no new Store paths.
+- Impact: a restaurant hit by a rush cannot stop new orders itself; it must
+  call the platform admin. Super Admin can stop any store (already wired in
+  the Super Admin dashboard store list switch).
+- Minimum fix: authorize Owners to call `SetActive` on their OWN store only
+  (ownership check like MenuItem: 400 «هذا المحل ليس ملكك» for foreign
+  stores). The Owner dashboard already has the control wired
+  (Settings → Order acceptance) plus a ready executor
+  (`setOwnerStoreActive`); it starts working the moment this ships.
+- Better product fix (recommended): separate "busy mode" from `isActive` —
+  add `isAcceptingOrders` (optionally `pausedUntil` for auto-resume) so the
+  store stays visible to customers as «مغلق مؤقتًا» instead of disappearing /
+  looking permanently inactive, and Checkout rejects new orders while paused
+  with a clear message.
+- Open question for backend: does Checkout currently reject orders for
+  `isActive=false` or out-of-hours stores? (Unverified — needs a customer
+  token; dashboards cannot prove it.)
+
+### تحديث 2026-12-07 — إعادة اختبار اختراق كاملة (لوحتا الويب + الـ API)
+أُعيد فحص الأسطح اللي بتستخدمها اللوحتين كمهاجم (توكنات اختبار فقط):
+- **سليم (لا إجراء):** كل النقاط المحمية بدون توكن 401؛ JWT مزوّر (`alg=none` بدور SuperAdmin، تعديل Claim الدور مع الإبقاء على التوقيع، توكن منتهي بتوقيع قديم) كله 401؛ توكن مالك على قوائم الأدمن والعمولات 403؛ إنشاء عرض على محل أجنبي 400؛ `SetActive` لمحل أجنبي 403؛ SVG مرفوع 400؛ حذف/بوست على مسارات قراءة 405.
+- **بيانات عامة بالتصميم (للتوثيق):** `Store/GetAll` و`Store/GetById` بدون توكن 200 — DTO نظيف (لا ownerId ولا إيميل مالك ولا كلمات سر). ملحوظة صغيرة: `taxPercentage` (نسبة خدمة الترابيزات التجارية) ظاهرة للعامة؛ لو تعتبر حساسة تجاريًا تُحذف من الـ DTO العام.
+- **مفتوح لسه — SEC-01 (Rate Limiting):** 15 محاولة دخول خاطئة سريعة = 401 كلها، لا 429 ولا قفل حساب.
+- **مفتوح لسه — SEC-02 (تعداد الإيميلات):** `ForgotPassword` لإيميل غير موجود يرد «البريد الإلكتروني غير موجود» (400) — يكشف وجود الحساب من عدمه.
+- **جديد — LOW (تصليب):** رفع ملف محتواه HTML بامتداد `.png` يُقبل (الفحص بالامتداد فقط)؛ يُقدَّم لاحقًا كـ `image/png` فلا يتنفذ، لكن يُفضّل فحص Magic Bytes. وردود الـ API بلا `X-Content-Type-Options: nosniff`، وبها `x-powered-by: ASP.NET` (تسريب مكدّس تقني بسيط).
+- **من جهة الفرونت (اتنفذت 2026-12-07):** XSS مخزّن اتجرب حيًّا (صنف اسمه `<img onerror>` على محل اختبار) — بيظهر كنص خامد في اللوحتين بلا أي تنفيذ؛ صور الباك إند المفقودة (404) ما بقيتش تطبع أخطاء حمرا في كونسول المتصفح (مكوّن SafeImage بيفحص بـ HEAD الأول وبيعرض بديل)؛ مفيش Source Maps في البيلد ولا أسرار/توكنات داخل الباندل؛ وهيدرز الحماية (CSP/frame-ancestors/nosniff) موجودة في `vercel.json` للمشروعين.
+
+### تحديث 2026-12-07 (بيانات) — أيقونات فئات رئيسية ميتة على السيرفر
+- الأربع فئات الرئيسية الأصلية بتشير لـ `/icons/categories/{restaurants,pharmacy,sweets,beverages}.png` والملفات مش موجودة (404) → كل فتح لصفحة الكتالوج بيطبع أخطاء حمرا في كونسول المتصفح. الإصلاح من عندكم: رجّعوا الملفات لمسارها أو حدّثوا `iconUrl` في الداتابيز (تعديلها من اللوحة مقفول لحد ما BUG-04 يتنشر). من الفرونت: الأيقونات دي بقت بتتعرض بعد فحص HEAD متكاش (سطر واحد كحد أقصى لكل أيقونة في الجلسة) وبديل أيقوني عند الفشل.
+- ملحوظة عقد: `Store/Update` بـ `iconUrl: null` بيترفض ضمنيًا (القيمة القديمة بتفضل) — اتعيّنت أيقونة placeholder صالحة لمحلّي الاختبار بدل الإشارة للملف الميت `admin-test.png` (اتنضفت من الفرونت بنفس الأسلوب).

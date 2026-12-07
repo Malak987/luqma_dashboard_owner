@@ -47,6 +47,31 @@
   line-height: 1.55;
 }
 
+.acceptancePanel {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+.acceptanceCopy {
+  min-width: 0;
+  flex: 1;
+}
+
+.acceptanceNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-block-start: 6px;
+  color: var(--warning, var(--muted));
+  font-size: 11px;
+  line-height: 1.6;
+}
+
 .detailsGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

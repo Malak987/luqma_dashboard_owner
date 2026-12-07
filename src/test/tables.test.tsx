@@ -60,6 +60,7 @@ const sampleStore: OwnerStore = {
   ratingsCount: null,
   deliveryTimeMinutes: 30,
   deliveryFee: 0,
+  taxPercentage: null,
   latitude: null,
   longitude: null,
   isActive: true,

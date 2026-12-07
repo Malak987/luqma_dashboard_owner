@@ -106,6 +106,7 @@ const sampleStore: OwnerStore = {
   ratingsCount: 128,
   deliveryTimeMinutes: 35,
   deliveryFee: 20,
+  taxPercentage: null,
   latitude: 26.5569,
   longitude: 31.6948,
   isActive: true,
@@ -328,7 +329,10 @@ describe('Dashboard restaurant identity and menu category UI', () => {
     expect(html).toContain('Grills');
     expect(html).toContain('Active');
     expect(html).toContain('Open now');
-    expect(html).toContain('https://luqma-api.runasp.net/images/stores/nile-grill.png');
+    // SafeImage renders the verified <img> only after a client-side HEAD
+    // probe; SSR output carries the initials Avatar fallback instead.
+    expect(html).toContain('NG');
+    expect(html).not.toContain('nile-grill.png');
     expect(html).not.toContain(storeId);
   });
 
@@ -412,7 +416,9 @@ describe('Dashboard restaurant identity and menu category UI', () => {
     expect(htmlEn).toContain('Active');
     expect(htmlEn).toContain('Order 3');
     expect(htmlEn).toContain('8 items');
-    expect(htmlEn).toContain('https://luqma-api.runasp.net/images/categories/sweets.png');
+    // SafeImage: the icon renders client-side after a HEAD probe; SSR
+    // output carries the icon-tile fallback, never an unverified <img>.
+    expect(htmlEn).not.toContain('sweets.png');
     expect(htmlEn).not.toContain(storeId);
     expect(htmlEn).not.toContain(categoryId);
     expect(htmlEn.toLowerCase()).not.toContain('delete');

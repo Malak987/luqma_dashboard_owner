@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSilentRefresh } from '../../lib/hooks';
 import { MessageSquareText, RefreshCw, Star } from 'lucide-react';
 import { useI18n } from '../../i18n/context';
 import { localeTag } from '../../i18n/locale';
@@ -60,11 +61,13 @@ function RatingsContent() {
   const requestRef = useRef(0);
 
   const load = useCallback(
-    async (nextPage: number, append: boolean) => {
+    async (nextPage: number, append: boolean, silent = false) => {
       if (!scope) return;
       const requestId = ++requestRef.current;
-      setLoading(true);
-      setError(false);
+      if (!silent) {
+        setLoading(true);
+        setError(false);
+      }
       try {
         const result = await getStoreRatings(scope, nextPage, PAGE_SIZE);
         if (requestRef.current !== requestId) return;
@@ -73,10 +76,11 @@ function RatingsContent() {
         setPage(result.pageNumber);
         setTotalCount(result.totalCount);
         setHasNextPage(result.hasNextPage);
+        if (silent) setError(false);
       } catch {
-        if (requestRef.current === requestId) setError(true);
+        if (requestRef.current === requestId && !silent) setError(true);
       } finally {
-        if (requestRef.current === requestId) setLoading(false);
+        if (requestRef.current === requestId && !silent) setLoading(false);
       }
     },
     [scope],
@@ -85,6 +89,10 @@ function RatingsContent() {
   useEffect(() => {
     if (scope) void load(1, false);
   }, [load, scope]);
+
+  // Silent 60s background refresh of the first page only — never yank
+  // away pages the owner already loaded with "load more".
+  useSilentRefresh(() => load(1, false, true), { paused: loading || page > 1 });
 
   const average = summaryAverage ?? averageOfRatings(ratings);
   const distribution = useMemo(() => ratingDistribution(ratings), [ratings]);

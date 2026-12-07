@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
 import { Pencil, Tags } from 'lucide-react';
 import { IconButton } from '../../components/ui/IconButton';
+import { SafeImage } from '../../components/ui/SafeImage';
 import { Badge, Switch } from '../../components/ui/Primitives';
 import { useI18n } from '../../i18n/context';
 import { resolveAssetUrl } from '../../lib/api/media';
@@ -18,29 +18,18 @@ function CategoryTileImage({
   tone: number;
 }) {
   const resolved = resolveAssetUrl(imageUrl);
-  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    setFailed(false);
-  }, [resolved]);
-
-  if (resolved && !failed) {
-    return (
-      <span className={styles.imageTile}>
-        <img
-          src={resolved}
-          alt={name}
-          className={styles.categoryImage}
-          loading="lazy"
-          onError={() => setFailed(true)}
-        />
-      </span>
-    );
-  }
-
-  return (
+  const iconTile = (
     <span className={styles.iconTile} data-tone={tone % 4} aria-hidden="true">
       <Tags size={18} strokeWidth={1.8} />
+    </span>
+  );
+
+  if (!resolved) return iconTile;
+
+  return (
+    <span className={styles.imageTile}>
+      <SafeImage src={resolved} alt={name} className={styles.categoryImage} loading="lazy" fallback={iconTile} />
     </span>
   );
 }

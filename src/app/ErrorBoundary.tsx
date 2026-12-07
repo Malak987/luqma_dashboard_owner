@@ -20,6 +20,16 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return { hasError: true };
   }
 
+  componentDidCatch(error: Error) {
+    // Development builds keep the failure diagnosable in the console.
+    // Production stays silent: the UI shows the route fallback and
+    // recovers as soon as the user navigates away — no scary red
+    // stack traces for end users or onlookers.
+    if (import.meta.env.DEV) {
+      console.error('[ErrorBoundary]', error);
+    }
+  }
+
   render() {
     if (this.state.hasError) {
       return this.props.fallback;

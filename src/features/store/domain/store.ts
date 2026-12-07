@@ -30,6 +30,8 @@ export interface OwnerStore {
   ratingsCount: number | null;
   deliveryTimeMinutes: number | null;
   deliveryFee: number | null;
+  /** Table (dine-in) service percentage the store set — backend `taxPercentage`. */
+  taxPercentage: number | null;
   latitude: number | null;
   longitude: number | null;
   isActive: boolean;
@@ -217,6 +219,7 @@ export function mapOwnerStore(data: unknown, scope: OwnerStoreScope): OwnerStore
     ratingsCount: optionalNumber(candidate.ratingsCount, 'ratingsCount'),
     deliveryTimeMinutes: optionalNumber(candidate.deliveryTimeMinutes, 'deliveryTimeMinutes'),
     deliveryFee: optionalNumber(candidate.deliveryFee, 'deliveryFee'),
+    taxPercentage: optionalNumber(candidate.taxPercentage, 'taxPercentage'),
     latitude: coordinates.latitude,
     longitude: coordinates.longitude,
     isActive: candidate.isActive,

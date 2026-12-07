@@ -61,12 +61,30 @@ export function formatRating(value: number, locale: Locale): string {
   });
 }
 
+/**
+ * Accepts both the date-only strings used by charts (``2026-12-27``) and the
+ * full ISO timestamps the API returns (``2026-12-27T19:11:41.230Z``).
+ * Appending the day suffix to a full timestamp produced an Invalid Date and
+ * crashed the commissions/orders/users screens with a RangeError, so the
+ * input shape is respected here and unparseable values degrade to "—".
+ */
+function toDate(value: string): Date | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const date = trimmed.includes('T')
+    ? new Date(trimmed)
+    : new Date(`${trimmed}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
 export function formatDate(
   iso: string,
   locale: Locale,
   options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' },
 ): string {
-  return new Intl.DateTimeFormat(localeTag(locale), options).format(new Date(`${iso}T00:00:00Z`));
+  const date = toDate(iso);
+  if (!date) return '—';
+  return new Intl.DateTimeFormat(localeTag(locale), options).format(date);
 }
 
 export function formatShortDate(iso: string, locale: Locale): string {
@@ -74,10 +92,12 @@ export function formatShortDate(iso: string, locale: Locale): string {
 }
 
 export function formatChartDay(iso: string, locale: Locale): string {
+  const date = toDate(iso);
+  if (!date) return '—';
   return new Intl.DateTimeFormat(localeTag(locale), {
     weekday: 'short',
     day: 'numeric',
-  }).format(new Date(`${iso}T00:00:00Z`));
+  }).format(date);
 }
 
 export function formatHour(hour: number, locale: Locale): string {

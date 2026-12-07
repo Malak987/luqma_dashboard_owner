@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   AlertTriangle,
   Banknote,
@@ -5,12 +6,18 @@ import {
   Image as ImageIcon,
   Info,
   MapPin,
+  PauseCircle,
+  Percent,
   Phone,
+  PlayCircle,
   RefreshCw,
   Tag,
   Truck,
   UtensilsCrossed,
 } from 'lucide-react';
+import { useToast } from '../../../components/feedback/ToastContext';
+import { SafeImage } from '../../../components/ui/SafeImage';
+import { setOwnerStoreActive } from '../api/store.api';
 import { Button } from '../../../components/ui/Button';
 import { SectionCard } from '../../../components/ui/Panel';
 import { Badge } from '../../../components/ui/Primitives';
@@ -18,7 +25,7 @@ import { useI18n } from '../../../i18n/context';
 import type { TranslationKey } from '../../../i18n/en';
 import { ApiError } from '../../../lib/api/errors';
 import { resolveAssetUrl } from '../../../lib/api/media';
-import { formatCurrency, formatNumber } from '../../../lib/format';
+import { formatCurrency, formatNumber, formatPercent } from '../../../lib/format';
 import { formatCoordinate, isValidCoordinates } from '../../../lib/map/maplibreConfig';
 import {
   formatStoreTime,
@@ -60,13 +67,17 @@ function priceLevelKey(level: number | null): TranslationKey | null {
 }
 
 /**
- * Strictly read-only Owner restaurant details card backed by
- * GET /api/Store/GetById/{id} through `useStore()`.
- * Never exposes internal IDs, edit controls, icon uploads, or Store mutations.
+ * Owner restaurant details card backed by GET /api/Store/GetById/{id}
+ * through `useStore()`. Details stay read-only (never internal IDs, edit
+ * controls, or icon uploads); the single mutation surface is the
+ * order-acceptance pause/resume control (BUG-07 gate, see below).
  */
 export function RestaurantSettingsCard() {
   const { t, locale } = useI18n();
-  const { store, status, error, reload } = useStore();
+  const { toast } = useToast();
+  const { store, scope, status, error, reload } = useStore();
+  const [pauseBusy, setPauseBusy] = useState(false);
+  const [pauseBlocked, setPauseBlocked] = useState(false);
 
   if (status === 'loading' || status === 'idle') {
     return (
@@ -131,6 +142,31 @@ export function RestaurantSettingsCard() {
     .map((url) => resolveAssetUrl(url))
     .filter((url): url is string => url !== null);
 
+  /**
+   * Self-service open/close ("busy mode"): wired to
+   * PUT /api/Store/SetActive/{own id}. The backend currently authorizes
+   * this for Admin/SuperAdmin only (verified live 2026-12-07), so the
+   * executor rejects with `forbidden` until ticket BUG-07 ships — the
+   * control then works with no further frontend change.
+   */
+  const toggleAcceptance = async () => {
+    setPauseBusy(true);
+    setPauseBlocked(false);
+    try {
+      await setOwnerStoreActive(scope, !store.isActive);
+      toast(store.isActive ? t('store.pausedOk') : t('store.resumedOk'), 'success');
+      await reload();
+    } catch (err) {
+      if (err instanceof ApiError && (err.kind === 'forbidden' || err.status === 403)) {
+        setPauseBlocked(true);
+      } else {
+        toast(t('store.pauseError'), 'error');
+      }
+    } finally {
+      setPauseBusy(false);
+    }
+  };
+
   return (
     <SectionCard
       title={t('settings.restaurantTitle')}
@@ -174,6 +210,42 @@ export function RestaurantSettingsCard() {
               </p>
             )}
           </div>
+        </div>
+
+        <div className={styles.acceptancePanel}>
+          <span className={styles.scopeRowIcon} aria-hidden="true">
+            {store.isActive ? (
+              <PauseCircle size={15} strokeWidth={1.8} />
+            ) : (
+              <PlayCircle size={15} strokeWidth={1.8} />
+            )}
+          </span>
+          <div className={styles.acceptanceCopy}>
+            <p className={styles.scopeLabel}>{t('store.acceptingTitle')}</p>
+            <p className={styles.scopeValue}>
+              {!store.isActive
+                ? t('store.stoppedByAdmin')
+                : store.isOpenNow
+                  ? t('store.acceptingNow')
+                  : t('store.closedBySchedule')}
+              {openFormatted && closeFormatted
+                ? ` · ${t('store.workingHours')}: ${openFormatted} – ${closeFormatted}`
+                : ''}
+            </p>
+            {pauseBlocked && (
+              <p className={styles.acceptanceNote} role="note">
+                <Info size={13} strokeWidth={1.8} aria-hidden="true" /> {t('store.pauseBlocked')}
+              </p>
+            )}
+          </div>
+          <Button
+            variant={store.isActive ? 'danger' : 'primary'}
+            size="sm"
+            loading={pauseBusy}
+            onClick={() => void toggleAcceptance()}
+          >
+            {store.isActive ? t('store.pauseOrders') : t('store.resumeOrders')}
+          </Button>
         </div>
 
         <div className={styles.detailsGrid}>
@@ -261,6 +333,21 @@ export function RestaurantSettingsCard() {
 
           <div className={styles.detailRow}>
             <span className={styles.scopeRowIcon} aria-hidden="true">
+              <Percent size={15} strokeWidth={1.8} />
+            </span>
+            <div>
+              <p className={styles.scopeLabel}>{t('store.servicePercentage')}</p>
+              <p className={styles.scopeValue}>
+                {store.taxPercentage !== null
+                  ? formatPercent(store.taxPercentage, locale, { signDisplay: 'never' })
+                  : t('store.notProvided')}
+              </p>
+              <p className={styles.scopeLabel}>{t('store.servicePercentageNote')}</p>
+            </div>
+          </div>
+
+          <div className={styles.detailRow}>
+            <span className={styles.scopeRowIcon} aria-hidden="true">
               <UtensilsCrossed size={15} strokeWidth={1.8} />
             </span>
             <div className={styles.detailContent}>
@@ -304,7 +391,7 @@ export function RestaurantSettingsCard() {
               {galleryPreviewUrls.length > 0 ? (
                 <div className={styles.galleryStrip}>
                   {galleryPreviewUrls.slice(0, 5).map((url, idx) => (
-                    <img
+                    <SafeImage
                       key={`${url}-${idx}`}
                       src={url}
                       alt=""

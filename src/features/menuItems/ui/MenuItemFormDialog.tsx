@@ -1,7 +1,13 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
 import {
   AlertCircle,
-  Lock,
   Plus,
   Trash2,
   Upload,
@@ -12,12 +18,17 @@ import { Dialog } from '../../../components/ui/Dialog';
 import { Input, Textarea } from '../../../components/ui/Field';
 import formStyles from '../../../components/ui/Form.module.css';
 import { Switch } from '../../../components/ui/Primitives';
+import { useToast } from '../../../components/feedback/ToastContext';
 import { useI18n } from '../../../i18n/context';
+import { ApiError } from '../../../lib/api/errors';
 import { resolveAssetUrl } from '../../../lib/api/media';
+import { validateImageFile } from '../../../lib/api/upload';
 import type { MenuCategoryData } from '../../menuCategories/api/menuCategory.types';
+import type { OwnerStoreScope } from '../../store/domain/ownership';
 import {
   MENU_ITEM_LIMITS,
   MENU_ITEM_MUTATION_PERMISSIONS,
+  uploadMenuItemIcon,
 } from '../api/menuItem.api';
 import type { MenuItemData, MenuItemInput } from '../api/menuItem.types';
 import {
@@ -37,6 +48,7 @@ interface MenuItemFormDialogProps {
   mode: 'create' | 'edit';
   category: MenuCategoryData | null;
   item: MenuItemData | null;
+  scope: OwnerStoreScope | null;
   onClose: () => void;
   onSubmit: (input: MenuItemInput) => Promise<void>;
 }
@@ -64,12 +76,19 @@ export function MenuItemFormDialog({
   mode,
   category,
   item,
+  scope,
   onClose,
   onSubmit,
 }: MenuItemFormDialogProps) {
   const { t, locale } = useI18n();
+  const { toast } = useToast();
   const formId = useId();
   const rowSeqRef = useRef(1);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadControllerRef = useRef<AbortController | null>(null);
+  const uploadVersionRef = useRef(0);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const submittingRef = useRef(false);
 
   const [values, setValues] = useState<MenuItemFormValues>(() =>
@@ -83,6 +102,8 @@ export function MenuItemFormDialog({
   useEffect(() => {
     if (!open) {
       submittingRef.current = false;
+      uploadControllerRef.current?.abort();
+      uploadControllerRef.current = null;
       return;
     }
     setValues(createMenuItemFormValues(mode === 'edit' ? item : null));
@@ -90,6 +111,8 @@ export function MenuItemFormDialog({
     setSubmitError(null);
     setSubmitting(false);
     setPreviewError(false);
+    setUploading(false);
+    setUploadError(null);
     submittingRef.current = false;
   }, [open, mode, item]);
 
@@ -97,6 +120,60 @@ export function MenuItemFormDialog({
     mode === 'create'
       ? MENU_ITEM_MUTATION_PERMISSIONS.create
       : MENU_ITEM_MUTATION_PERMISSIONS.update;
+
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || uploading || submittingRef.current || !scope) {
+      return;
+    }
+
+    const problem = validateImageFile(file);
+    if (problem) {
+      setUploadError(
+        t(problem === 'too-large' ? 'upload.imageSizeError' : 'upload.imageTypeError'),
+      );
+      return;
+    }
+
+    uploadControllerRef.current?.abort();
+    const controller = new AbortController();
+    uploadControllerRef.current = controller;
+    const version = ++uploadVersionRef.current;
+
+    setUploading(true);
+    setUploadError(null);
+
+    try {
+      const uploadedPath = await uploadMenuItemIcon(scope, file, controller.signal);
+      if (controller.signal.aborted || uploadVersionRef.current !== version) {
+        return;
+      }
+      if (uploadedPath) {
+        setPreviewError(false);
+        setValues((prev) => ({ ...prev, imageUrl: uploadedPath }));
+        clearError('imageUrl');
+        toast(t('menuItems.uploadSuccess'), 'success');
+      } else {
+        toast(t('menuItems.uploadSuccessNoPath'), 'info');
+      }
+    } catch (caught) {
+      if (controller.signal.aborted || uploadVersionRef.current !== version) {
+        return;
+      }
+      const forbidden =
+        caught instanceof ApiError &&
+        (caught.kind === 'forbidden' || caught.kind === 'ownership-unverified');
+      setUploadError(forbidden ? t('menuItems.forbiddenError') : t('menuItems.uploadError'));
+    } finally {
+      if (uploadControllerRef.current === controller) {
+        uploadControllerRef.current = null;
+      }
+      if (uploadVersionRef.current === version) {
+        setUploading(false);
+      }
+    }
+  };
 
   const categoryLabel = category
     ? locale === 'ar'
@@ -158,7 +235,7 @@ export function MenuItemFormDialog({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!mutationEnabled || submittingRef.current) {
+    if (!mutationEnabled || submittingRef.current || uploading) {
       return;
     }
 
@@ -220,13 +297,6 @@ export function MenuItemFormDialog({
       }
     >
       <form id={formId} onSubmit={handleSubmit} className={styles.form} noValidate>
-        {mode === 'edit' && !MENU_ITEM_MUTATION_PERMISSIONS.update && (
-          <div className={styles.blockedNotice} role="status">
-            <Lock size={15} strokeWidth={1.9} aria-hidden="true" />
-            <span>{t('menuItems.updateBlockedReason')}</span>
-          </div>
-        )}
-
         {submitError && (
           <div className={styles.errorBanner} role="alert">
             <AlertCircle size={15} strokeWidth={1.9} aria-hidden="true" />
@@ -376,17 +446,30 @@ export function MenuItemFormDialog({
               />
 
               <div className={styles.uploadDisabledRow}>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className={styles.fileInput}
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  onChange={(event) => void handleFileChange(event)}
+                />
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
                   icon={<Upload size={13} strokeWidth={1.8} aria-hidden="true" />}
-                  disabled={!MENU_ITEM_MUTATION_PERMISSIONS.uploadIcon}
+                  loading={uploading}
+                  disabled={
+                    !MENU_ITEM_MUTATION_PERMISSIONS.uploadIcon || !scope || submitting
+                  }
+                  onClick={() => fileInputRef.current?.click()}
                 >
                   {t('menuItems.uploadImageButton')}
                 </Button>
                 <span className={styles.uploadNote}>
-                  {t('menuItems.uploadDisabledReason')}
+                  {uploadError ?? t('menuItems.uploadHint')}
                 </span>
               </div>
             </div>

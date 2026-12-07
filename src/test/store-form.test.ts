@@ -89,6 +89,7 @@ function createSampleStore(overrides: Partial<OwnerStore> = {}): OwnerStore {
     ratingsCount: 92,
     deliveryTimeMinutes: 35,
     deliveryFee: 20,
+    taxPercentage: null,
     latitude: 26.5569,
     longitude: 31.6948,
     isActive: true,

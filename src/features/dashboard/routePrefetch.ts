@@ -11,6 +11,7 @@ const loaders: Record<string, () => Promise<unknown>> = {
   '/ratings': () => import('../ratings/RatingsPage'),
   '/commission': () => import('../commission/CommissionPage'),
   '/advertisements': () => import('../advertisements/ui/AdvertisementsPage'),
+  '/offers': () => import('../offers/ui/OffersPage'),
   '/categories': () => import('../categories/CategoriesPage'),
   '/tables': () => import('../tables/TablesPage'),
   '/delivery-drivers': () => import('../deliveryDrivers/DeliveryDriversPage'),

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSilentRefresh } from '../../lib/hooks';
 import {
   AlertTriangle,
   Armchair,
@@ -157,6 +158,7 @@ export default function TablesPage() {
     runnerRef.current = new ScopedRequestRunner();
   }
   const togglingRef = useRef(false);
+  const silentTickRef = useRef(false);
 
   const scopeKey = scope ? `${scope.ownerId}:${scope.storeId}` : null;
   const activeScopeKeyRef = useRef<string | null>(scopeKey);
@@ -192,6 +194,8 @@ export default function TablesPage() {
             if (activeScopeKeyRef.current !== expectedScopeKey) {
               return;
             }
+            // Background tick: keep the last good board on failure.
+            if (silentTickRef.current) return;
             setTables([]);
             setError(caught);
             setStatus('error');
@@ -202,6 +206,16 @@ export default function TablesPage() {
     },
     [scope],
   );
+
+  // Silent 60s background refresh — table sessions update in place;
+  // the create/edit dialog and toggle actions are never disturbed.
+  const silentRefreshTables = useCallback(() => {
+    silentTickRef.current = true;
+    void loadTables(true).finally(() => {
+      silentTickRef.current = false;
+    });
+  }, [loadTables]);
+  useSilentRefresh(silentRefreshTables, { paused: dialogOpen || togglingId !== null });
 
   useEffect(() => {
     const runner = runnerRef.current!;

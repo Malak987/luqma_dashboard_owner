@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSilentRefresh } from '../../lib/hooks';
 import {
   Armchair,
   Bike,
@@ -71,11 +72,13 @@ function CommissionContent() {
   const [error, setError] = useState(false);
   const requestRef = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     if (!scope) return;
     const requestId = ++requestRef.current;
-    setLoading(true);
-    setError(false);
+    if (!silent) {
+      setLoading(true);
+      setError(false);
+    }
     try {
       const [allOrders, mySummary] = await Promise.all([
         fetchAllOrders(scope),
@@ -84,16 +87,20 @@ function CommissionContent() {
       if (requestRef.current !== requestId) return;
       setOrders(allOrders);
       setSummary(mySummary);
+      if (silent) setError(false);
     } catch {
-      if (requestRef.current === requestId) setError(true);
+      if (requestRef.current === requestId && !silent) setError(true);
     } finally {
-      if (requestRef.current === requestId) setLoading(false);
+      if (requestRef.current === requestId && !silent) setLoading(false);
     }
   }, [scope]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Silent 60s background refresh — figures update in place.
+  useSilentRefresh(() => load(true), { paused: loading });
 
   const stats = useMemo(() => calculateCommissionStats(orders, summary), [orders, summary]);
   const latestOrders = useMemo(() => sortOrdersNewestFirst(orders).slice(0, 8), [orders]);

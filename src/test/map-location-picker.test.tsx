@@ -273,6 +273,7 @@ describe('StoreForm draft coordinate integration', () => {
     ratingsCount: null,
     deliveryTimeMinutes: 30,
     deliveryFee: 15,
+    taxPercentage: null,
     latitude: null,
     longitude: null,
     isActive: true,

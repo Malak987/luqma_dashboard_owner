@@ -8,6 +8,8 @@ import type { Order } from '../features/orders/domain/order';
 import { sortOrdersNewestFirst } from '../features/orders/domain/order';
 import { parseOrderType, orderTypeToInt, allowedOwnerStatuses } from '../features/orders/domain/orderStatus';
 import OrdersPage from '../features/orders/OrdersPage';
+import { updateFailureToastKey } from '../features/orders/domain/orderStatus';
+import { ApiError } from '../lib/api/errors';
 import { createVerifiedOwnerStoreScope } from '../features/store/domain/ownership';
 import { StoreContext } from '../features/store/session/context';
 import { I18nContext } from '../i18n/context';
@@ -73,6 +75,60 @@ it('renders the Orders heading and the loaded order reference', () => {
   expect(markup).toMatch(/<h1[^>]*>Orders<\/h1>/);
   expect(markup).toContain('ORD-123');
   expect(markup).toContain('Sample Customer');
+});
+
+it('excludes cancelled orders from the page revenue and average stats', () => {
+  const delivered: Order = { ...order, id: 'delivered-1', status: 'delivered', total: 300 };
+  const cancelled: Order = { ...order, id: 'cancelled-1', status: 'cancelled', total: 900 };
+  const mixedResult = {
+    ...result,
+    orders: [delivered, cancelled],
+    totalCount: 2,
+  };
+  const cubit = new OrdersCubit({
+    getOrders: vi.fn().mockResolvedValue(mixedResult),
+    updateOrderStatus: vi.fn(),
+  });
+  vi.mocked(useOrdersCubit).mockReturnValue({
+    cubit,
+    state: { ...initialOrdersState, ...mixedResult, status: 'success' },
+  });
+  const markup = renderToStaticMarkup(
+    <I18nContext.Provider value={{
+      locale: 'en', dir: 'ltr', t: (key) => en[key],
+      setLocale: vi.fn(), toggleLocale: vi.fn(),
+    }}>
+      <ToastContext.Provider value={{ toast: vi.fn(), dismiss: vi.fn() }}>
+        <StoreContext.Provider value={{
+          store: null, scope: null, status: 'idle', error: null, saving: false, saveError: null,
+          reload: vi.fn(), updateStore: vi.fn(), uploadIcon: vi.fn(), clearSaveError: vi.fn(),
+        }}>
+          <MemoryRouter>
+            <OrdersPage />
+          </MemoryRouter>
+        </StoreContext.Provider>
+      </ToastContext.Provider>
+    </I18nContext.Provider>,
+  );
+  // Revenue (this page) must follow the sales definition: cancelled excluded.
+  expect(markup).toMatch(/EGP\s300</);
+  expect(markup).not.toMatch(/EGP\s1,200/);
+});
+
+it('maps a 5xx update failure to the server-unavailable message, others to the generic one', () => {
+  expect(updateFailureToastKey(new ApiError('http', 'boom', 500), 'orders.updateError')).toBe(
+    'orders.serverUnavailable',
+  );
+  expect(updateFailureToastKey(new ApiError('http', 'boom', 503), 'orders.driverAssignError')).toBe(
+    'orders.serverUnavailable',
+  );
+  expect(updateFailureToastKey(new ApiError('business', 'nope', 400), 'orders.updateError')).toBe(
+    'orders.updateError',
+  );
+  expect(updateFailureToastKey(new Error('offline'), 'orders.driverAssignError')).toBe(
+    'orders.driverAssignError',
+  );
+  expect(updateFailureToastKey(null, 'orders.updateError')).toBe('orders.updateError');
 });
 
 it('loads orders after effect cleanup and setup with the same store scope', async () => {
