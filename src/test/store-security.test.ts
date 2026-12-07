@@ -76,19 +76,37 @@ describe('safe Store Update serialization', () => {
     expect(serializeStoreActiveRequest({ isActive: false })).toEqual({ isActive: false });
   });
 
-  it('blocks all Owner Store mutations before fetch when permission is not confirmed', async () => {
+  it('sends the busy-mode SetActive request to the verified Owner store only', async () => {
+    vi.stubGlobal('fetch', fetchMock);
+    configureApiAuth({ getToken: () => 'owner-token' });
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ message: 'OK', data: null, isSucceeded: true }),
+    } as Response);
+
+    await setOwnerStoreActive(scope, false);
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`https://luqma-api.runasp.net/api/Store/SetActive/${storeId}`);
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(String(init.body))).toEqual({ isActive: false });
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer owner-token');
+  });
+
+  it('still blocks unverified Owner scope and unapproved Store mutations', async () => {
     vi.stubGlobal('fetch', fetchMock);
     configureApiAuth({ getToken: () => 'owner-token' });
 
     await expect(updateOwnerStore(scope, request)).rejects.toMatchObject({ kind: 'forbidden' });
-    await expect(setOwnerStoreActive(scope, true)).rejects.toMatchObject({ kind: 'forbidden' });
     await expect(
       uploadOwnerStoreIcon(scope, new File(['icon'], 'store.png', { type: 'image/png' })),
     ).rejects.toMatchObject({ kind: 'forbidden' });
-    await expect(updateOwnerStore(undefined, request)).rejects.toMatchObject({
+    await expect(setOwnerStoreActive(undefined, false)).rejects.toMatchObject({
       kind: 'ownership-unverified',
     });
-    await expect(setOwnerStoreActive(undefined, false)).rejects.toMatchObject({
+    await expect(updateOwnerStore(undefined, request)).rejects.toMatchObject({
       kind: 'ownership-unverified',
     });
     await expect(

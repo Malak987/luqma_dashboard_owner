@@ -18,17 +18,15 @@ import type {
 
 /**
  * Explicit runtime permission gate for Owner Store mutations.
- * Inspected backend source (StoreController.cs) restricts Update, UploadIcon,
- * and SetActive to [Authorize(Roles = "Admin,SuperAdmin")] with no OwnerId
- * ownership check in UpdateStoreCommandHandler. Deployed Swagger omits
- * per-endpoint role metadata and UploadIcon response schemas.
- * All three mutations remain safely blocked until backend Owner authorization
- * and ownership enforcement are verified.
+ * Owner Store updates and icon uploads remain blocked pending explicit
+ * backend authorization/ownership verification. SetActive has been enabled
+ * for Owner self-service busy mode via PUT /api/Store/SetActive/{id}; its id
+ * is always taken from the verified Login Store scope.
  */
 export const OWNER_STORE_MUTATION_PERMISSIONS = {
   update: false,
   uploadIcon: false,
-  setActive: false,
+  setActive: true,
 } as const;
 
 export type StoreUpdateExecutor = (
@@ -203,13 +201,12 @@ export function serializeOwnerStoreUpdate(
   };
 }
 
-export type StoreOwnerOperation = 'update' | 'uploadIcon' | 'setActive';
+export type StoreOwnerOperation = 'update' | 'uploadIcon';
 
 function ownerOperationUnavailable(operation: StoreOwnerOperation): ApiError {
   const labels: Record<StoreOwnerOperation, string> = {
     update: 'Store update',
     uploadIcon: 'Store icon upload',
-    setActive: 'Store activation',
   };
 
   return new ApiError(
@@ -233,9 +230,7 @@ export function storeUpdatePath(scope: OwnerStoreScope | null | undefined): stri
 }
 
 /**
- * Builds the activation path only from a verified scope. The operation itself
- * remains blocked because the reviewed backend evidence limits it to
- * Admin/SuperAdmin rather than Owner.
+ * Builds the activation path only from the verified Owner Login scope.
  */
 export function storeActivePath(scope: OwnerStoreScope | null | undefined): string {
   return `/api/Store/SetActive/${requireOwnerStoreScope(scope).storeId}`;
@@ -269,20 +264,23 @@ export function parseStoreUploadIconResponse(response: unknown): string | undefi
   return extractUploadedPath(response);
 }
 
-/**
- * PUT /api/Store/SetActive/{id}. No Owner request is sent until the backend
- * explicitly grants this role permission; the current source evidence says
- * Admin/SuperAdmin only.
- */
+/** PUT /api/Store/SetActive/{id} with `{ isActive }` for the verified Owner store. */
 export async function setOwnerStoreActive(
   scope: OwnerStoreScope | null | undefined,
   isActive: boolean,
   signal?: AbortSignal,
 ): Promise<void> {
-  requireOwnerStoreScope(scope);
-  serializeStoreActiveRequest({ isActive });
-  void signal;
-  throw ownerOperationUnavailable('setActive');
+  const verifiedScope = requireOwnerStoreScope(scope);
+  const body = serializeStoreActiveRequest({ isActive });
+  const response = await apiRequest<unknown>(storeActivePath(verifiedScope), {
+    method: 'PUT',
+    body,
+    signal,
+  });
+
+  if (isApiEnvelope(response) && !response.isSucceeded) {
+    throw new ApiError('business', 'Store activation update failed.');
+  }
 }
 
 /**
