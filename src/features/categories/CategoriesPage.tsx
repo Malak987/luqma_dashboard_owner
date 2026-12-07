@@ -69,6 +69,10 @@ export default function CategoriesPage() {
     category: MenuCategoryData;
     activeItems: MenuItemData[];
   } | null>(null);
+  const [pendingCategoryActivation, setPendingCategoryActivation] = useState<{
+    category: MenuCategoryData;
+    inactiveItems: MenuItemData[];
+  } | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogMode, setDialogMode] = useState<'create' | 'edit'>('create');
   const [editingCategory, setEditingCategory] = useState<MenuCategoryData | null>(null);
@@ -309,6 +313,7 @@ export default function CategoriesPage() {
     setEditingCategory(null);
     setTogglingId(null);
     setPendingCategoryDeactivation(null);
+    setPendingCategoryActivation(null);
 
     setItemCounts(null);
 
@@ -483,6 +488,70 @@ export default function CategoriesPage() {
     }
   };
 
+  const applyCategoryActivation = async (
+    category: MenuCategoryData,
+    itemsToActivate: MenuItemData[],
+  ) => {
+    if (!scope || togglingRef.current || togglingId !== null) {
+      return;
+    }
+
+    const requestScopeKey = `${scope.ownerId}:${scope.storeId}`;
+    togglingRef.current = true;
+    setTogglingId(category.id);
+    setPendingCategoryActivation(null);
+
+    try {
+      // Activate the items first; if a request fails, the category stays hidden
+      // so partially completed activation is not presented as fully available.
+      for (const item of itemsToActivate) {
+        await setMenuItemActive(scope, category, item.id, true);
+        if (activeScopeKeyRef.current !== requestScopeKey) {
+          return;
+        }
+      }
+
+      await setMenuCategoryActive(scope, category.id, true);
+      if (activeScopeKeyRef.current !== requestScopeKey) {
+        return;
+      }
+
+      toast(
+        itemsToActivate.length > 0
+          ? t('categories.toggleSuccessActiveWithItems', { count: itemsToActivate.length })
+          : t('categories.toggleSuccessActive'),
+        'success',
+      );
+      await Promise.all([
+        loadCategories(true),
+        loadItemCounts(true),
+        selectedCategoryRef.current?.id === category.id
+          ? loadItemsForCategory(category, true)
+          : Promise.resolve(),
+      ]);
+    } catch (caught) {
+      if (activeScopeKeyRef.current !== requestScopeKey) {
+        return;
+      }
+      const forbidden =
+        caught instanceof ApiError &&
+        (caught.kind === 'forbidden' || caught.kind === 'ownership-unverified');
+      toast(forbidden ? t('categories.forbiddenError') : t('categories.toggleError'), 'error');
+      await Promise.all([
+        loadCategories(true),
+        loadItemCounts(true),
+        selectedCategoryRef.current?.id === category.id
+          ? loadItemsForCategory(category, true)
+          : Promise.resolve(),
+      ]);
+    } finally {
+      if (activeScopeKeyRef.current === requestScopeKey) {
+        togglingRef.current = false;
+        setTogglingId(null);
+      }
+    }
+  };
+
   const handleToggleActive = async (category: MenuCategoryData, nextActive: boolean) => {
     if (!scope || togglingRef.current || togglingId !== null) {
       return;
@@ -528,12 +597,18 @@ export default function CategoriesPage() {
     setTogglingId(category.id);
 
     try {
-      await setMenuCategoryActive(scope, category.id, true);
+      const categoryItems = await getMenuItemsByCategory(scope, category);
       if (activeScopeKeyRef.current !== requestScopeKey) {
         return;
       }
-      toast(t('categories.toggleSuccessActive'), 'success');
-      await loadCategories(true);
+      const inactiveItems = categoryItems.filter((item) => !item.isActive);
+      if (inactiveItems.length > 0) {
+        setPendingCategoryActivation({ category, inactiveItems });
+      } else {
+        togglingRef.current = false;
+        setTogglingId(null);
+        await applyCategoryActivation(category, []);
+      }
     } catch (caught) {
       if (activeScopeKeyRef.current !== requestScopeKey) {
         return;
@@ -548,6 +623,14 @@ export default function CategoriesPage() {
         setTogglingId(null);
       }
     }
+  };
+
+  const confirmCategoryActivation = (activateItems: boolean) => {
+    if (!pendingCategoryActivation) {
+      return;
+    }
+    const { category, inactiveItems } = pendingCategoryActivation;
+    void applyCategoryActivation(category, activateItems ? inactiveItems : []);
   };
 
   const confirmCategoryDeactivation = (deactivateItems: boolean) => {
@@ -985,6 +1068,49 @@ export default function CategoriesPage() {
             }}
             onSubmit={handleSaveItem}
           />
+
+          <Dialog
+            open={pendingCategoryActivation !== null}
+            title={t('categories.activateConfirmTitle')}
+            description={t('categories.activateConfirmBody', {
+              count: formatNumber(pendingCategoryActivation?.inactiveItems.length ?? 0, locale),
+              category: pendingCategoryActivation
+                ? locale === 'ar'
+                  ? pendingCategoryActivation.category.nameAr || pendingCategoryActivation.category.nameEn
+                  : pendingCategoryActivation.category.nameEn || pendingCategoryActivation.category.nameAr
+                : '',
+            })}
+            closeLabel={t('common.close')}
+            onClose={() => setPendingCategoryActivation(null)}
+            footer={
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setPendingCategoryActivation(null)}
+                >
+                  {t('common.cancel')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={togglingId !== null}
+                  onClick={() => confirmCategoryActivation(false)}
+                >
+                  {t('categories.activateCategoryOnly')}
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={togglingId !== null}
+                  onClick={() => confirmCategoryActivation(true)}
+                >
+                  {t('categories.activateCategoryAndItems')}
+                </Button>
+              </>
+            }
+          >
+            <p>{t('categories.activateConfirmNote')}</p>
+          </Dialog>
 
           <Dialog
             open={pendingCategoryDeactivation !== null}
