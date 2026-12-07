@@ -524,7 +524,7 @@ export const en = {
   'store.resumeOrders': 'Resume accepting orders',
   'store.pausedOk': 'Order acceptance paused.',
   'store.resumedOk': 'Order acceptance resumed.',
-  'store.pauseBlocked': 'Self-pause is not enabled for Owner accounts by the server yet (backend ticket BUG-07). For an immediate stop during a rush, contact the platform admin — or pause sold-out items from the menu page.',
+  'store.pauseBlocked': 'The server denied this action for your account. Check the Owner permission for this endpoint, or contact the platform administrator.',
   'store.pauseError': 'Could not change order acceptance — please try again.',
   'store.workingHours': 'Working hours',
   'store.statusClosed': 'Closed',

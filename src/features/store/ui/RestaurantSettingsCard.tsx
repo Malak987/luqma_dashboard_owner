@@ -142,13 +142,7 @@ export function RestaurantSettingsCard() {
     .map((url) => resolveAssetUrl(url))
     .filter((url): url is string => url !== null);
 
-  /**
-   * Self-service open/close ("busy mode"): wired to
-   * PUT /api/Store/SetActive/{own id}. The backend currently authorizes
-   * this for Admin/SuperAdmin only (verified live 2026-12-07), so the
-   * executor rejects with `forbidden` until ticket BUG-07 ships — the
-   * control then works with no further frontend change.
-   */
+  /** Self-service open/close (busy mode) for the authenticated Owner's store. */
   const toggleAcceptance = async () => {
     setPauseBusy(true);
     setPauseBlocked(false);
