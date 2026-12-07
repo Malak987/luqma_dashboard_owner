@@ -490,6 +490,12 @@ export const en = {
   'categories.toggleSuccessActive': 'Category is now active.',
   'categories.toggleSuccessHidden': 'Category is now hidden.',
   'categories.toggleError': 'Could not update category status. Try again.',
+  'categories.toggleSuccessHiddenWithItems': 'Category hidden and {count} related items deactivated.',
+  'categories.deactivateConfirmTitle': 'Deactivate this category and its items?',
+  'categories.deactivateConfirmBody': '“{category}” has {count} active items. Would you like to deactivate those items too?',
+  'categories.deactivateConfirmNote': 'Choose to deactivate only the category, or the category and all its active items. Deactivated items will not be reactivated automatically when you reactivate the category.',
+  'categories.deactivateCategoryOnly': 'Category only',
+  'categories.deactivateCategoryAndItems': 'Category and items',
   'categories.toggleAria': 'Toggle status for {name}',
 
   'store.yourRestaurant': 'Your restaurant',
