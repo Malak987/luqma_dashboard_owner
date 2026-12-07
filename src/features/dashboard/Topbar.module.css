@@ -16,8 +16,10 @@
 .left {
   display: flex;
   align-items: center;
+  flex: 1 1 auto;
   gap: 10px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .menuButton {
@@ -27,6 +29,7 @@
 .breadcrumb {
   display: flex;
   align-items: center;
+  flex: 1 1 auto;
   gap: 7px;
   min-width: 0;
   color: var(--inactive);
@@ -547,5 +550,24 @@ html[data-theme='dark'] .unreadDot {
     inset-block-start: calc(66px + 8px);
     inset-inline-end: 12px;
     width: min(272px, calc(100vw - 24px));
+  }
+}
+
+@media (max-width: 380px) {
+  .topbar {
+    gap: 5px;
+    padding-inline: 10px;
+  }
+
+  .left {
+    gap: 6px;
+  }
+
+  .right {
+    gap: 3px;
+  }
+
+  .breadcrumb {
+    font-size: 11px;
   }
 }
