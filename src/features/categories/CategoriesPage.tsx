@@ -13,6 +13,7 @@ import {
 import { useToast } from '../../components/feedback/ToastContext';
 import { Button } from '../../components/ui/Button';
 import { CompactStats } from '../../components/ui/CompactStats';
+import { Dialog } from '../../components/ui/Dialog';
 import { EmptyState, PageHeader, Panel } from '../../components/ui/Panel';
 import { Badge, SegmentedControl } from '../../components/ui/Primitives';
 import { SearchBox } from '../../components/ui/SearchBox';
@@ -64,6 +65,10 @@ export default function CategoriesPage() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [pendingCategoryDeactivation, setPendingCategoryDeactivation] = useState<{
+    category: MenuCategoryData;
+    activeItems: MenuItemData[];
+  } | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogMode, setDialogMode] = useState<'create' | 'edit'>('create');
   const [editingCategory, setEditingCategory] = useState<MenuCategoryData | null>(null);
@@ -303,6 +308,7 @@ export default function CategoriesPage() {
     setDialogOpen(false);
     setEditingCategory(null);
     setTogglingId(null);
+    setPendingCategoryDeactivation(null);
 
     setItemCounts(null);
 
@@ -413,8 +419,107 @@ export default function CategoriesPage() {
     await loadCategories(true);
   };
 
+  const applyCategoryDeactivation = async (
+    category: MenuCategoryData,
+    itemsToDeactivate: MenuItemData[],
+  ) => {
+    if (!scope || togglingRef.current || togglingId !== null) {
+      return;
+    }
+
+    const requestScopeKey = `${scope.ownerId}:${scope.storeId}`;
+    togglingRef.current = true;
+    setTogglingId(category.id);
+    setPendingCategoryDeactivation(null);
+
+    try {
+      // Deactivate the products first. If one request fails, leave the category
+      // active so it is obvious that the bulk operation needs attention.
+      for (const item of itemsToDeactivate) {
+        await setMenuItemActive(scope, category, item.id, false);
+        if (activeScopeKeyRef.current !== requestScopeKey) {
+          return;
+        }
+      }
+
+      await setMenuCategoryActive(scope, category.id, false);
+      if (activeScopeKeyRef.current !== requestScopeKey) {
+        return;
+      }
+
+      toast(
+        itemsToDeactivate.length > 0
+          ? t('categories.toggleSuccessHiddenWithItems', { count: itemsToDeactivate.length })
+          : t('categories.toggleSuccessHidden'),
+        'success',
+      );
+      await Promise.all([
+        loadCategories(true),
+        loadItemCounts(true),
+        selectedCategoryRef.current?.id === category.id
+          ? loadItemsForCategory(category, true)
+          : Promise.resolve(),
+      ]);
+    } catch (caught) {
+      if (activeScopeKeyRef.current !== requestScopeKey) {
+        return;
+      }
+      const forbidden =
+        caught instanceof ApiError &&
+        (caught.kind === 'forbidden' || caught.kind === 'ownership-unverified');
+      toast(forbidden ? t('categories.forbiddenError') : t('categories.toggleError'), 'error');
+      await Promise.all([
+        loadCategories(true),
+        loadItemCounts(true),
+        selectedCategoryRef.current?.id === category.id
+          ? loadItemsForCategory(category, true)
+          : Promise.resolve(),
+      ]);
+    } finally {
+      if (activeScopeKeyRef.current === requestScopeKey) {
+        togglingRef.current = false;
+        setTogglingId(null);
+      }
+    }
+  };
+
   const handleToggleActive = async (category: MenuCategoryData, nextActive: boolean) => {
     if (!scope || togglingRef.current || togglingId !== null) {
+      return;
+    }
+
+    if (!nextActive) {
+      const requestScopeKey = `${scope.ownerId}:${scope.storeId}`;
+      togglingRef.current = true;
+      setTogglingId(category.id);
+      try {
+        const categoryItems = await getMenuItemsByCategory(scope, category);
+        if (activeScopeKeyRef.current !== requestScopeKey) {
+          return;
+        }
+        const activeItems = categoryItems.filter((item) => item.isActive);
+        if (activeItems.length > 0) {
+          setPendingCategoryDeactivation({ category, activeItems });
+        } else {
+          // Release the guard before delegating to the shared mutation handler.
+          togglingRef.current = false;
+          setTogglingId(null);
+          await applyCategoryDeactivation(category, []);
+        }
+      } catch (caught) {
+        if (activeScopeKeyRef.current !== requestScopeKey) {
+          return;
+        }
+        const forbidden =
+          caught instanceof ApiError &&
+          (caught.kind === 'forbidden' || caught.kind === 'ownership-unverified');
+        toast(forbidden ? t('categories.forbiddenError') : t('categories.toggleError'), 'error');
+      } finally {
+        if (activeScopeKeyRef.current === requestScopeKey) {
+          togglingRef.current = false;
+          setTogglingId(null);
+        }
+      }
       return;
     }
 
@@ -423,14 +528,11 @@ export default function CategoriesPage() {
     setTogglingId(category.id);
 
     try {
-      await setMenuCategoryActive(scope, category.id, nextActive);
+      await setMenuCategoryActive(scope, category.id, true);
       if (activeScopeKeyRef.current !== requestScopeKey) {
         return;
       }
-      toast(
-        nextActive ? t('categories.toggleSuccessActive') : t('categories.toggleSuccessHidden'),
-        'success',
-      );
+      toast(t('categories.toggleSuccessActive'), 'success');
       await loadCategories(true);
     } catch (caught) {
       if (activeScopeKeyRef.current !== requestScopeKey) {
@@ -446,6 +548,14 @@ export default function CategoriesPage() {
         setTogglingId(null);
       }
     }
+  };
+
+  const confirmCategoryDeactivation = (deactivateItems: boolean) => {
+    if (!pendingCategoryDeactivation) {
+      return;
+    }
+    const { category, activeItems } = pendingCategoryDeactivation;
+    void applyCategoryDeactivation(category, deactivateItems ? activeItems : []);
   };
 
   const handleToggleItem = async (item: MenuItemData, nextActive: boolean) => {
@@ -875,6 +985,50 @@ export default function CategoriesPage() {
             }}
             onSubmit={handleSaveItem}
           />
+
+          <Dialog
+            open={pendingCategoryDeactivation !== null}
+            title={t('categories.deactivateConfirmTitle')}
+            description={t('categories.deactivateConfirmBody', {
+              count: formatNumber(pendingCategoryDeactivation?.activeItems.length ?? 0, locale),
+              category: pendingCategoryDeactivation
+                ? locale === 'ar'
+                  ? pendingCategoryDeactivation.category.nameAr || pendingCategoryDeactivation.category.nameEn
+                  : pendingCategoryDeactivation.category.nameEn || pendingCategoryDeactivation.category.nameAr
+                : '',
+            })}
+            closeLabel={t('common.close')}
+            onClose={() => setPendingCategoryDeactivation(null)}
+            footer={
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setPendingCategoryDeactivation(null)}
+                >
+                  {t('common.cancel')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={togglingId !== null}
+                  onClick={() => confirmCategoryDeactivation(false)}
+                >
+                  {t('categories.deactivateCategoryOnly')}
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  disabled={togglingId !== null}
+                  onClick={() => confirmCategoryDeactivation(true)}
+                >
+                  {t('categories.deactivateCategoryAndItems')}
+                </Button>
+              </>
+            }
+          >
+            <p>{t('categories.deactivateConfirmNote')}</p>
+          </Dialog>
         </>
       )}
     </div>

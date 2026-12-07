@@ -485,6 +485,12 @@ export const ar: Dictionary = {
   'categories.toggleSuccessActive': 'أصبحت الفئة نشطة الآن.',
   'categories.toggleSuccessHidden': 'أصبحت الفئة مخفية الآن.',
   'categories.toggleError': 'تعذّر تحديث حالة الفئة. حاول مرة أخرى.',
+  'categories.toggleSuccessHiddenWithItems': 'تم إيقاف الفئة و{count} من الأصناف التابعة لها.',
+  'categories.deactivateConfirmTitle': 'إيقاف الفئة والأصناف التابعة؟',
+  'categories.deactivateConfirmBody': 'تحتوي فئة «{category}» على {count} صنف نشط. هل تريد إيقاف نشاط أصنافها أيضًا؟',
+  'categories.deactivateConfirmNote': 'يمكنك إيقاف الفئة فقط، أو إيقافها مع كل الأصناف النشطة التابعة لها. الأصناف التي تم إيقافها لن تُفعّل تلقائيًا عند إعادة تفعيل الفئة.',
+  'categories.deactivateCategoryOnly': 'إيقاف الفئة فقط',
+  'categories.deactivateCategoryAndItems': 'إيقاف الفئة والأصناف',
   'categories.toggleAria': 'تبديل حالة {name}',
 
   'store.yourRestaurant': 'مطعمك',
