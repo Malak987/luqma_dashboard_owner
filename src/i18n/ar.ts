@@ -721,6 +721,8 @@ export const ar: Dictionary = {
   'store.serviceDineIn': 'ترابيزات / داخل المطعم',
   'store.servicePickup': 'تيك أواي / استلام',
   'store.instaPayNumber': 'رقم إنستا باي',
+  'store.instaPayName': 'اسم حساب إنستا باي',
+  'store.instaPayPaymentLink': 'رابط الدفع بإنستا باي',
   'store.saveButton': 'حفظ التغييرات',
   'store.savingButton': 'جارٍ الحفظ…',
   'store.cancelButton': 'إلغاء',
