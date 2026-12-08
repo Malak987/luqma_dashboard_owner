@@ -34,12 +34,20 @@ export function printOrderElement(element: HTMLElement, layout: 'invoice' | 'tic
     .receipt-totals > div { display:flex; justify-content:space-between; gap: 6px; }
     .receipt-total { border-top: 2px solid #111; font-weight: bold; font-size: 12pt; }
     .receipt-footer { display:flex; flex-direction:column; align-items:center; gap:6px; }
-    .receipt-m2f-logo { display:block; width:34mm; max-height:23mm; object-fit:contain; }
+    .receipt-m2f-logo { display:block; width:18mm; max-height:13mm; object-fit:contain; background:transparent; }
+    .receipt-table { table-layout:fixed; }
+    .receipt-table th:first-child,.receipt-table td:first-child { width:48%; }
+    .receipt-table th:nth-child(2),.receipt-table td:nth-child(2) { width:12%; }
+    .receipt-table th:nth-child(3),.receipt-table td:nth-child(3),.receipt-table th:nth-child(4),.receipt-table td:nth-child(4) { width:20%; }
+    .receipt-number { overflow-wrap:anywhere; }
+    .receipt-party p { margin:3px 0; }
+    .order-receipt { overflow:visible; }
     .ticket-items { list-style:none; padding:0; }
     .ticket-items li { padding:12px 0; border-bottom: 1px dashed #888; }
     .ticket-items strong { font-size: 15pt; }
-    .order-location { text-align: center; margin-top: 18px; break-inside:avoid; }
-    .order-location img { display:block; margin:auto; }
+    .order-location { display:flex; flex-direction:column; align-items:center; gap:3px; text-align:center; margin:8px 0 0; break-inside:avoid; font-size:8pt; }
+    .order-location img { display:block; width:22mm; height:22mm; margin:0 auto; object-fit:contain; }
+    .order-location a { overflow-wrap:anywhere; }
     a { color: #111; }
   `;
   target.head.append(style);
