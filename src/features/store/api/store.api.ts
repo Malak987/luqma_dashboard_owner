@@ -18,13 +18,12 @@ import type {
 
 /**
  * Explicit runtime permission gate for Owner Store mutations.
- * Owner Store updates and icon uploads remain blocked pending explicit
- * backend authorization/ownership verification. SetActive has been enabled
- * for Owner self-service busy mode via PUT /api/Store/SetActive/{id}; its id
- * is always taken from the verified Login Store scope.
+ * Store updates target only the authenticated Owner's verified Login Store ID.
+ * Icon upload stays blocked pending separate authorization evidence. SetActive
+ * is also scoped to the verified store.
  */
 export const OWNER_STORE_MUTATION_PERMISSIONS = {
-  update: false,
+  update: true,
   uploadIcon: false,
   setActive: true,
 } as const;
@@ -152,6 +151,11 @@ function assertStoreUpdate(value: unknown): asserts value is OwnerStoreUpdateReq
     !isPriceLevel(candidate.priceLevel) ||
     !isNonNegativeIntegerOrNull(candidate.deliveryTimeMinutes) ||
     !isFiniteOrNull(candidate.deliveryFee) ||
+    (candidate.taxPercentage !== undefined && !isFiniteOrNull(candidate.taxPercentage)) ||
+    (candidate.isPickup !== undefined && typeof candidate.isPickup !== 'boolean') ||
+    (candidate.isDineIn !== undefined && typeof candidate.isDineIn !== 'boolean') ||
+    (candidate.isDelivery !== undefined && typeof candidate.isDelivery !== 'boolean') ||
+    (candidate.instaPayNumber !== undefined && typeof candidate.instaPayNumber !== 'string') ||
     !isFiniteOrNull(candidate.latitude) ||
     !isFiniteOrNull(candidate.longitude) ||
     !isStringArrayOrNull(candidate.cuisineIds) ||
@@ -194,6 +198,11 @@ export function serializeOwnerStoreUpdate(
     priceLevel: request.priceLevel,
     deliveryTimeMinutes: request.deliveryTimeMinutes,
     deliveryFee: request.deliveryFee,
+    ...(request.taxPercentage !== undefined ? { taxPercentage: request.taxPercentage } : {}),
+    ...(request.isPickup !== undefined ? { isPickup: request.isPickup } : {}),
+    ...(request.isDineIn !== undefined ? { isDineIn: request.isDineIn } : {}),
+    ...(request.isDelivery !== undefined ? { isDelivery: request.isDelivery } : {}),
+    ...(request.instaPayNumber !== undefined ? { instaPayNumber: request.instaPayNumber } : {}),
     latitude: request.latitude,
     longitude: request.longitude,
     cuisineIds: request.cuisineIds,
@@ -299,18 +308,20 @@ export async function uploadOwnerStoreIcon(
   throw ownerOperationUnavailable('uploadIcon');
 }
 
-/**
- * PUT /api/Store/Update/{id}. The safe serializer is retained for a future
- * permissioned Owner contract, but no Owner request is sent under the current
- * Admin/SuperAdmin-only implementation evidence.
- */
+/** PUT /api/Store/Update/{id} using the authenticated Owner's verified store scope. */
 export async function updateOwnerStore(
   scope: OwnerStoreScope | null | undefined,
   request: OwnerStoreUpdateRequest,
   signal?: AbortSignal,
 ): Promise<void> {
   const verifiedScope = requireOwnerStoreScope(scope);
-  serializeOwnerStoreUpdate(verifiedScope, request);
-  void signal;
-  throw ownerOperationUnavailable('update');
+  const body = serializeOwnerStoreUpdate(verifiedScope, request);
+  const response = await apiRequest<unknown>(storeUpdatePath(verifiedScope), {
+    method: 'PUT',
+    body,
+    signal,
+  });
+  if (isApiEnvelope(response) && !response.isSucceeded) {
+    throw new ApiError('business', 'Store update failed.');
+  }
 }

@@ -354,7 +354,7 @@ describe('Store update payload integrity and coordinate/association preservation
 
   it('enables Owner busy-mode activation while keeping other unverified mutations gated off', () => {
     expect(OWNER_STORE_MUTATION_PERMISSIONS).toEqual({
-      update: false,
+      update: true,
       uploadIcon: false,
       setActive: true,
     });

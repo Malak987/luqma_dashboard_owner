@@ -9,6 +9,17 @@
   gap: 8px;
 }
 
+.editForm { display: grid; gap: 16px; }
+.editGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.editField { display: grid; gap: 5px; color: var(--body); font-size: 12px; font-weight: 650; }
+.editField input, .editField select { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--body); font: inherit; }
+.serviceOptions { display: flex; flex-wrap: wrap; gap: 14px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.serviceOptions legend { padding-inline: 5px; color: var(--heading); font-size: 12px; font-weight: 700; }
+.serviceOptions label { display: inline-flex; align-items: center; gap: 7px; color: var(--body); font-size: 13px; }
+.editSecurityNote { margin: 0; color: var(--muted); font-size: 11px; }
+.editActions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 560px) { .editGrid { grid-template-columns: 1fr; } }
+
 .readOnlyView {
   display: flex;
   flex-direction: column;

@@ -73,6 +73,11 @@ const sampleStorePayload = {
   ratingsCount: 128,
   deliveryTimeMinutes: 35,
   deliveryFee: 20,
+  taxPercentage: 7,
+  isPickup: true,
+  isDineIn: false,
+  isDelivery: true,
+  instaPayNumber: '01000000000',
   latitude: 26.5569,
   longitude: 31.6948,
   isActive: true,
@@ -106,7 +111,11 @@ const sampleStore: OwnerStore = {
   ratingsCount: 128,
   deliveryTimeMinutes: 35,
   deliveryFee: 20,
-  taxPercentage: null,
+  taxPercentage: 7,
+  isPickup: true,
+  isDineIn: false,
+  isDelivery: true,
+  instaPayNumber: '01000000000',
   latitude: 26.5569,
   longitude: 31.6948,
   isActive: true,
@@ -370,10 +379,10 @@ describe('Dashboard restaurant identity and menu category UI', () => {
     expect(forbiddenHtml).toContain('Restaurant access denied');
   });
 
-  it('renders read-only restaurant details in Settings and restaurant identity in Sidebar & Topbar', () => {
+  it('renders editable restaurant details in Settings and restaurant identity in Sidebar & Topbar', () => {
     const settingsHtml = renderWithProviders(createElement(RestaurantSettingsCard));
     expect(settingsHtml).toContain('Nile Grill House');
-    expect(settingsHtml).toContain('Read-only');
+    expect(settingsHtml).toContain('Edit restaurant details');
     expect(settingsHtml).not.toContain(storeId);
 
     const sidebarHtml = renderWithProviders(
@@ -487,7 +496,7 @@ describe('Dashboard restaurant identity and menu category UI', () => {
     expect(htmlAr).not.toContain('معرّف المستخدم');
   });
 
-  it('renders RestaurantSettingsCard strictly read-only across EN/AR and light/dark themes without edit, upload, or map controls', () => {
+  it('renders editable restaurant settings without exposing credentials, logo upload, or map controls', () => {
     const readOnlyAr = renderWithProviders(createElement(RestaurantSettingsCard), {
       locale: 'ar',
       theme: 'light',
@@ -495,7 +504,7 @@ describe('Dashboard restaurant identity and menu category UI', () => {
     expect(readOnlyAr).toContain('مطعم النيل للمشويات');
     expect(readOnlyAr).toContain('مشويات');
     expect(readOnlyAr).toContain('شرقي');
-    expect(readOnlyAr).toContain('للقراءة فقط');
+    expect(readOnlyAr).toContain('تعديل بيانات المطعم');
     expect(readOnlyAr).toContain('تحديث');
     expect(readOnlyAr).not.toContain('<form');
     expect(readOnlyAr).not.toContain('<input');
@@ -513,7 +522,7 @@ describe('Dashboard restaurant identity and menu category UI', () => {
     expect(readOnlyEnDark).toContain('Nile Grill House');
     expect(readOnlyEnDark).toContain('Grills');
     expect(readOnlyEnDark).toContain('Oriental');
-    expect(readOnlyEnDark).toContain('Read-only');
+    expect(readOnlyEnDark).toContain('Edit restaurant details');
     expect(readOnlyEnDark).toContain('Refresh');
     expect(readOnlyEnDark).not.toContain('<form');
     expect(readOnlyEnDark).not.toContain('<input');

@@ -95,11 +95,25 @@ describe('safe Store Update serialization', () => {
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer owner-token');
   });
 
-  it('still blocks unverified Owner scope and unapproved Store mutations', async () => {
+  it('allows scoped Owner updates, excludes credentials, and rejects unverified scope', async () => {
     vi.stubGlobal('fetch', fetchMock);
     configureApiAuth({ getToken: () => 'owner-token' });
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ message: 'OK', data: null, isSucceeded: true }),
+    } as Response);
 
-    await expect(updateOwnerStore(scope, request)).rejects.toMatchObject({ kind: 'forbidden' });
+    await updateOwnerStore(scope, request);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`https://luqma-api.runasp.net/api/Store/Update/${storeId}`);
+    expect(init.method).toBe('PUT');
+    const body = JSON.parse(String(init.body));
+    expect(body).toMatchObject({ nameAr: 'لقمة' });
+    expect(body).not.toHaveProperty('ownerId');
+    expect(body).not.toHaveProperty('ownerEmail');
+    expect(body).not.toHaveProperty('ownerPassword');
+    fetchMock.mockClear();
     await expect(
       uploadOwnerStoreIcon(scope, new File(['icon'], 'store.png', { type: 'image/png' })),
     ).rejects.toMatchObject({ kind: 'forbidden' });
