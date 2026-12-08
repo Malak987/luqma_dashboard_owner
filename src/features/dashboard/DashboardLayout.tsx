@@ -7,6 +7,7 @@ import { ErrorBoundary, RouteErrorFallback } from '../../app/ErrorBoundary';
 import { NotificationsProvider } from '../notifications/NotificationsProvider';
 import { TableTimerWatcher } from '../tables/ui/TableTimerWatcher';
 import { PromoExpiryWatcher } from '../advertisements/ui/PromoExpiryWatcher';
+import { CategoryScheduleWatcher } from '../categories/CategoryScheduleWatcher';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { prefetchRouteWhenIdle } from './routePrefetch';
@@ -86,6 +87,7 @@ export function DashboardLayout() {
     <NotificationsProvider>
     <TableTimerWatcher />
     <PromoExpiryWatcher />
+    <CategoryScheduleWatcher />
     <div className={styles.app}>
       <a className="skip-link" href="#main-content">
         {t('a11y.skipToContent')}
