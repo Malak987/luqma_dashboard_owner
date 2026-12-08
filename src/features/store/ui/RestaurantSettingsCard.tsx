@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Banknote,
@@ -6,6 +6,7 @@ import {
   Image as ImageIcon,
   Info,
   MapPin,
+  Pencil,
   PauseCircle,
   Percent,
   Phone,
@@ -19,6 +20,7 @@ import { useToast } from '../../../components/feedback/ToastContext';
 import { SafeImage } from '../../../components/ui/SafeImage';
 import { setOwnerStoreActive } from '../api/store.api';
 import { Button } from '../../../components/ui/Button';
+import { Dialog } from '../../../components/ui/Dialog';
 import { SectionCard } from '../../../components/ui/Panel';
 import { Badge } from '../../../components/ui/Primitives';
 import { useI18n } from '../../../i18n/context';
@@ -59,6 +61,13 @@ function errorMessageKeys(error: unknown) {
   };
 }
 
+interface StoreEditDraft {
+  nameAr: string; nameEn: string; phoneNumber: string; address: string;
+  descriptionAr: string; descriptionEn: string; openTime: string; closeTime: string;
+  priceLevel: string; deliveryTimeMinutes: string; deliveryFee: string; taxPercentage: string;
+  instaPayNumber: string; isDelivery: boolean; isDineIn: boolean; isPickup: boolean;
+}
+
 function priceLevelKey(level: number | null): TranslationKey | null {
   if (level === 1) return 'store.priceLevel1';
   if (level === 2) return 'store.priceLevel2';
@@ -67,15 +76,16 @@ function priceLevelKey(level: number | null): TranslationKey | null {
 }
 
 /**
- * Owner restaurant details card backed by GET /api/Store/GetById/{id}
- * through `useStore()`. Details stay read-only (never internal IDs, edit
- * controls, or icon uploads); the single mutation surface is the
- * order-acceptance pause/resume control (BUG-07 gate, see below).
+ * Owner restaurant details card backed by GET /api/Store/GetById/{id}, with
+ * edits limited to the authenticated Owner's verified store. Login secrets
+ * and global activation controls are intentionally excluded from the form.
  */
 export function RestaurantSettingsCard() {
   const { t, locale } = useI18n();
   const { toast } = useToast();
-  const { store, scope, status, error, reload } = useStore();
+  const { store, scope, status, error, reload, updateStore, saving } = useStore();
+  const [editOpen, setEditOpen] = useState(false);
+  const [editDraft, setEditDraft] = useState<StoreEditDraft | null>(null);
   const [pauseBusy, setPauseBusy] = useState(false);
   const [pauseBlocked, setPauseBlocked] = useState(false);
 
@@ -143,6 +153,47 @@ export function RestaurantSettingsCard() {
     .filter((url): url is string => url !== null);
 
   /** Self-service open/close (busy mode) for the authenticated Owner's store. */
+  const openEditDialog = () => {
+    setEditDraft({
+      nameAr: store.nameAr, nameEn: store.nameEn, phoneNumber: store.phoneNumber ?? '', address: store.address ?? '',
+      descriptionAr: store.descriptionAr ?? '', descriptionEn: store.descriptionEn ?? '',
+      openTime: store.openTime?.slice(0, 5) ?? '', closeTime: store.closeTime?.slice(0, 5) ?? '',
+      priceLevel: String(store.priceLevel ?? 2), deliveryTimeMinutes: String(store.deliveryTimeMinutes ?? ''),
+      deliveryFee: String(store.deliveryFee ?? ''), taxPercentage: String(store.taxPercentage ?? ''),
+      instaPayNumber: store.instaPayNumber ?? '', isDelivery: store.isDelivery ?? true,
+      isDineIn: store.isDineIn ?? true, isPickup: store.isPickup ?? true,
+    });
+    setEditOpen(true);
+  };
+
+  const saveStoreDetails = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editDraft || !store) return;
+    try {
+      await updateStore({
+        nameAr: editDraft.nameAr.trim(), nameEn: editDraft.nameEn.trim(), phoneNumber: editDraft.phoneNumber.trim(),
+        address: editDraft.address.trim(), iconUrl: store.iconUrl, descriptionAr: editDraft.descriptionAr.trim(),
+        descriptionEn: editDraft.descriptionEn.trim(), mainCategoryId: store.mainCategoryId,
+        openTime: editDraft.openTime ? `${editDraft.openTime}:00` : null,
+        closeTime: editDraft.closeTime ? `${editDraft.closeTime}:00` : null,
+        priceLevel: Number(editDraft.priceLevel) as 1 | 2 | 3,
+        deliveryTimeMinutes: editDraft.deliveryTimeMinutes === '' ? null : Number(editDraft.deliveryTimeMinutes),
+        deliveryFee: editDraft.deliveryFee === '' ? null : Number(editDraft.deliveryFee),
+        taxPercentage: editDraft.taxPercentage === '' ? (store.taxPercentage ?? 0) : Number(editDraft.taxPercentage),
+        isPickup: editDraft.isPickup, isDineIn: editDraft.isDineIn, isDelivery: editDraft.isDelivery,
+        instaPayNumber: editDraft.instaPayNumber.trim(), latitude: store.latitude, longitude: store.longitude,
+        cuisineIds: store.cuisines.every((item) => item.id) ? store.cuisines.map((item) => item.id!) : null,
+        imageUrls: store.images.length > 0 ? [...store.images] : null,
+      });
+      setEditOpen(false);
+      setEditDraft(null);
+      toast(t('store.updateSuccess'), 'success');
+      await reload();
+    } catch {
+      toast(t('store.updateError'), 'error');
+    }
+  };
+
   const toggleAcceptance = async () => {
     setPauseBusy(true);
     setPauseBlocked(false);
@@ -168,7 +219,14 @@ export function RestaurantSettingsCard() {
       className={styles.card}
       action={
         <div className={styles.headerActions}>
-          <Badge tone="neutral">{t('store.managedByAdminBadge')}</Badge>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Pencil size={14} strokeWidth={1.8} aria-hidden="true" />}
+            onClick={openEditDialog}
+          >
+            {t('store.editDetails')}
+          </Button>
           <Button
             variant="secondary"
             size="sm"
@@ -403,9 +461,46 @@ export function RestaurantSettingsCard() {
 
         <p className={styles.contractNote}>
           <Info size={13} strokeWidth={1.8} aria-hidden="true" />
-          <span>{t('store.readOnlyNote')}</span>
+          <span>{t('store.editSecurityNote')}</span>
         </p>
       </div>
+      <Dialog
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        title={t('store.editDetails')}
+        description={t('store.editDescription')}
+        size="lg"
+        closeLabel={t('common.close')}
+        footer={(
+          <div className={styles.editActions}>
+            <Button variant="secondary" onClick={() => setEditOpen(false)}>{t('common.cancel')}</Button>
+            <Button type="submit" form="store-details-edit-form" loading={saving}>{t('common.save')}</Button>
+          </div>
+        )}
+      >
+        {editDraft && <form id="store-details-edit-form" className={styles.editForm} onSubmit={(event) => void saveStoreDetails(event)}>
+          <div className={styles.editGrid}>
+            {([
+              ['nameAr', 'store.fieldNameAr'], ['nameEn', 'store.fieldNameEn'], ['phoneNumber', 'store.fieldPhone'],
+              ['address', 'store.fieldAddress'], ['descriptionAr', 'store.fieldDescriptionAr'], ['descriptionEn', 'store.fieldDescriptionEn'],
+            ] as const).map(([field, label]) => <label className={styles.editField} key={field}>
+              <span>{t(label)}</span>
+              <input value={editDraft[field]} onChange={(event) => setEditDraft({ ...editDraft, [field]: event.target.value })} required={field === 'nameAr' || field === 'nameEn' || field === 'phoneNumber' || field === 'address'} />
+            </label>)}
+            <label className={styles.editField}><span>{t('store.fieldOpenTime')}</span><input type="time" value={editDraft.openTime} onChange={(event) => setEditDraft({ ...editDraft, openTime: event.target.value })} /></label>
+            <label className={styles.editField}><span>{t('store.fieldCloseTime')}</span><input type="time" value={editDraft.closeTime} onChange={(event) => setEditDraft({ ...editDraft, closeTime: event.target.value })} /></label>
+            <label className={styles.editField}><span>{t('store.fieldPriceLevel')}</span><select value={editDraft.priceLevel} onChange={(event) => setEditDraft({ ...editDraft, priceLevel: event.target.value })}><option value="1">{t('store.priceLevel1')}</option><option value="2">{t('store.priceLevel2')}</option><option value="3">{t('store.priceLevel3')}</option></select></label>
+            <label className={styles.editField}><span>{t('store.fieldDeliveryTime')}</span><input type="number" min="0" max="180" value={editDraft.deliveryTimeMinutes} onChange={(event) => setEditDraft({ ...editDraft, deliveryTimeMinutes: event.target.value })} /></label>
+            <label className={styles.editField}><span>{t('store.deliveryFee')}</span><input type="number" min="0" step="0.01" value={editDraft.deliveryFee} onChange={(event) => setEditDraft({ ...editDraft, deliveryFee: event.target.value })} /></label>
+            <label className={styles.editField}><span>{t('store.servicePercentage')}</span><input type="number" min="0" max="100" step="0.01" value={editDraft.taxPercentage} onChange={(event) => setEditDraft({ ...editDraft, taxPercentage: event.target.value })} /></label>
+            <label className={styles.editField}><span>{t('store.instaPayNumber')}</span><input value={editDraft.instaPayNumber} onChange={(event) => setEditDraft({ ...editDraft, instaPayNumber: event.target.value })} /></label>
+          </div>
+          <fieldset className={styles.serviceOptions}><legend>{t('store.orderMethods')}</legend>
+            {([['isDelivery', 'store.serviceDelivery'], ['isDineIn', 'store.serviceDineIn'], ['isPickup', 'store.servicePickup']] as const).map(([field, label]) => <label key={field}><input type="checkbox" checked={editDraft[field]} onChange={(event) => setEditDraft({ ...editDraft, [field]: event.target.checked })} />{t(label)}</label>)}
+          </fieldset>
+          <p className={styles.editSecurityNote}>{t('store.editSecurityNote')}</p>
+        </form>}
+      </Dialog>
     </SectionCard>
   );
 }

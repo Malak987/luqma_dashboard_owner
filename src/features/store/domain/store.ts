@@ -32,6 +32,10 @@ export interface OwnerStore {
   deliveryFee: number | null;
   /** Table (dine-in) service percentage the store set — backend `taxPercentage`. */
   taxPercentage: number | null;
+  isPickup?: boolean | null;
+  isDineIn?: boolean | null;
+  isDelivery?: boolean | null;
+  instaPayNumber?: string | null;
   latitude: number | null;
   longitude: number | null;
   isActive: boolean;
@@ -220,6 +224,10 @@ export function mapOwnerStore(data: unknown, scope: OwnerStoreScope): OwnerStore
     deliveryTimeMinutes: optionalNumber(candidate.deliveryTimeMinutes, 'deliveryTimeMinutes'),
     deliveryFee: optionalNumber(candidate.deliveryFee, 'deliveryFee'),
     taxPercentage: optionalNumber(candidate.taxPercentage, 'taxPercentage'),
+    isPickup: optionalBoolean(candidate.isPickup, 'isPickup'),
+    isDineIn: optionalBoolean(candidate.isDineIn, 'isDineIn'),
+    isDelivery: optionalBoolean(candidate.isDelivery, 'isDelivery'),
+    instaPayNumber: optionalString(candidate.instaPayNumber, 'instaPayNumber'),
     latitude: coordinates.latitude,
     longitude: coordinates.longitude,
     isActive: candidate.isActive,

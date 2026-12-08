@@ -28,6 +28,11 @@ export interface StoreDetailsData {
   ratingsCount: number | null;
   deliveryTimeMinutes: number | null;
   deliveryFee: number | null;
+  taxPercentage?: number | null;
+  isPickup?: boolean;
+  isDineIn?: boolean;
+  isDelivery?: boolean;
+  instaPayNumber?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   isActive: boolean;
@@ -57,6 +62,11 @@ export interface OwnerStoreUpdateRequest {
   priceLevel: PriceLevel;
   deliveryTimeMinutes: number | null;
   deliveryFee: number | null;
+  taxPercentage?: number | null;
+  isPickup?: boolean;
+  isDineIn?: boolean;
+  isDelivery?: boolean;
+  instaPayNumber?: string;
   latitude: number | null;
   longitude: number | null;
   cuisineIds: string[] | null;
