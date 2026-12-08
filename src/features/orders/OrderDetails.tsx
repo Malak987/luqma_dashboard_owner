@@ -106,6 +106,8 @@ export function OrderDetailsPanel({
   const receipt = useRef<HTMLDivElement>(null);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [instaPayConfirmOpen, setInstaPayConfirmOpen] = useState(false);
+  const [pendingConfirmDriver, setPendingConfirmDriver] = useState<DeliveryDriverData | undefined>();
   const [selectedStatus, setSelectedStatus] = useState<OrderStatus>(order.status);
 
   const [orderTable, setOrderTable] = useState<TableData | null>(null);
@@ -209,6 +211,15 @@ export function OrderDetailsPanel({
     nextStatus === 'on_the_way' && !order.deliveryDriverId;
   const needsDriverForConfirm = awaitingConfirmDriver && nextStatus === 'confirmed';
   const selectedDriver = drivers?.find((driver) => driver.id === selectedDriverId) ?? null;
+  const isInstaPayOrder = /insta[ _-]?pay/i.test(order.paymentMethod ?? '');
+  const requestStatusUpdate = (status: OrderStatus, driver?: DeliveryDriverData) => {
+    if (status === 'confirmed' && isInstaPayOrder) {
+      setPendingConfirmDriver(driver);
+      setInstaPayConfirmOpen(true);
+      return;
+    }
+    void onUpdateStatus?.(order.id, status, driver);
+  };
 
   return (
     <section className={styles.detailsPanel} aria-label={t('orders.drawerTitle')}>
@@ -254,7 +265,7 @@ export function OrderDetailsPanel({
                   : undefined
             }
             icon={<Check size={14} strokeWidth={2} aria-hidden="true" />}
-            onClick={() => void onUpdateStatus(order.id, nextStatus)}
+            onClick={() => requestStatusUpdate(nextStatus)}
           >
             {t('orders.advanceTo', { status: t(orderStatusMeta[nextStatus].labelKey) })}
           </Button>
@@ -304,6 +315,42 @@ export function OrderDetailsPanel({
         <p>
           {searchDisplayId(order)} · {order.customerName} · {formatCurrency(order.total, locale)}
         </p>
+      </Dialog>
+
+      <Dialog
+        open={instaPayConfirmOpen}
+        onClose={() => setInstaPayConfirmOpen(false)}
+        title={t('orders.instaPayConfirmTitle')}
+        description={t('orders.instaPayConfirmBody')}
+        closeLabel={t('common.cancel')}
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setInstaPayConfirmOpen(false);
+                setPendingConfirmDriver(undefined);
+                setConfirmCancelOpen(true);
+              }}
+            >
+              {t('orders.instaPayNotPaid')}
+            </Button>
+            <Button
+              size="sm"
+              loading={updating}
+              onClick={() => {
+                setInstaPayConfirmOpen(false);
+                void onUpdateStatus?.(order.id, 'confirmed', pendingConfirmDriver);
+                setPendingConfirmDriver(undefined);
+              }}
+            >
+              {t('orders.instaPayPaid')}
+            </Button>
+          </>
+        }
+      >
+        <p>{searchDisplayId(order)} · {formatCurrency(order.total, locale)}</p>
       </Dialog>
 
       <div className={styles.orderHead}>
@@ -432,7 +479,7 @@ export function OrderDetailsPanel({
                   if (!selectedDriver) return;
                   if (awaitingConfirmDriver && onUpdateStatus) {
                     // Accept + assign atomically: { status: 1, deliveryDriverId }.
-                    void onUpdateStatus(order.id, 'confirmed', selectedDriver);
+                    requestStatusUpdate('confirmed', selectedDriver);
                   } else if (onAssignDriver) {
                     void onAssignDriver(order.id, selectedDriver);
                   }
@@ -881,7 +928,7 @@ export function OrderDetailsPanel({
                   order.orderType === 'delivery' &&
                   !order.deliveryDriverId)
               }
-              onClick={() => void onUpdateStatus(order.id, selectedStatus)}
+              onClick={() => requestStatusUpdate(selectedStatus)}
             >
               {t('orders.applyStatus')}
             </Button>
