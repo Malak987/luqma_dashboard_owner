@@ -1,4 +1,5 @@
 import logo from '../../assets/brand/luqma-logo-on-light-480.png';
+import m2fLogo from '../../assets/brand/m2f-logo-print.png';
 import { useRef } from 'react';
 import { Bike, MapPin, Phone, Printer } from 'lucide-react';
 import { useI18n } from '../../i18n/context';
@@ -33,7 +34,8 @@ export function OrderReceipt({ order, variant = 'invoice' }: { order: Order; var
     <article className="order-receipt" data-layout={variant} dir={dir}>
       <header className="receipt-heading">
         <div className="receipt-brand">
-          <img src={logo} alt="Luqma · لقمة" width={110} />
+          {order.storeLogoUrl && <img className="receipt-store-logo" src={order.storeLogoUrl} alt="" />}
+          <img className="receipt-luqma-logo" src={logo} alt="Luqma · لقمة" width={76} />
           <div>
             <strong className="receipt-store" dir="auto">{storeName || t('orders.store')}</strong>
             {order.storeAddress && <p className="receipt-muted" dir="auto">{order.storeAddress}</p>}
@@ -138,7 +140,10 @@ export function OrderReceipt({ order, variant = 'invoice' }: { order: Order; var
 
       <OrderLocation order={order} />
 
-      <footer className="receipt-footer">{t('orders.invoiceThankYou')}</footer>
+      <footer className="receipt-footer">
+        <span>{t('orders.invoiceThankYou')}</span>
+        <img className="receipt-m2f-logo" src={m2fLogo} alt="M2F" />
+      </footer>
     </article>
   );
 }

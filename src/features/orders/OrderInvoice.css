@@ -28,6 +28,26 @@
   border-radius: 12px;
 }
 
+.receipt-store-logo {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+}
+
+.receipt-luqma-logo {
+  width: 72px;
+  height: auto;
+  object-fit: contain;
+}
+
+.receipt-m2f-logo {
+  display: block;
+  width: 150px;
+  max-height: 90px;
+  margin: 10px auto 0;
+  object-fit: contain;
+}
+
 .receipt-store {
   display: block;
   font-size: 19px;
