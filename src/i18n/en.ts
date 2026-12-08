@@ -372,7 +372,12 @@ export const en = {
   'orders.keepOrder': 'Keep the order',
   'orders.paymentCard': 'Card',
   'orders.paymentCash': 'Cash',
+  'orders.paymentInstaPay': 'InstaPay',
   'orders.paymentWallet': 'Wallet',
+  'orders.paymentUnknown': 'Payment method not specified',
+  'orders.paymentOther': 'Other payment method',
+  'orders.paymentUnknownTitle': 'Select the payment method',
+  'orders.paymentUnknownBody': 'The order response did not specify how the customer paid. Select the method before confirming the order.',
 
   'restaurants.eyebrow': 'Partners',
   'restaurants.title': 'Restaurants',

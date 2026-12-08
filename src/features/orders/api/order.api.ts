@@ -334,6 +334,8 @@ export function mapOrder(value: unknown, scope?: OwnerStoreScope | null): Order 
   const assigned = parseAssignedDriver(record);
   const customer = asRecord(record.customer);
   const nestedStore = asRecord(record.store) ?? asRecord(record.restaurant);
+  const payment = asRecord(record.payment);
+  const instaPayPayment = asRecord(record.instaPayPayment);
   const nestedAddress = asRecord(record.address) ?? asRecord(record.deliveryAddress);
 
   return {
@@ -383,7 +385,10 @@ export function mapOrder(value: unknown, scope?: OwnerStoreScope | null): Order 
     createdAt: parseCreatedAt(record),
     address: parseAddressText(record),
     notes: firstString(record, ['notes', 'note', 'customerNotes']),
-    paymentMethod: firstString(record, ['paymentMethod', 'paymentType', 'payment']),
+    paymentMethod:
+      firstString(record, ['paymentMethod', 'paymentType', 'paymentMethodName', 'paymentMethodType']) ??
+      (payment ? firstString(payment, ['method', 'methodName', 'type']) : null) ??
+      (instaPayPayment ? 'instaPay' : null),
   };
 }
 

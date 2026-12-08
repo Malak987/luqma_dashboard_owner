@@ -369,6 +369,17 @@
   .overdueAlert { animation: none; }
 }
 
+.paymentChip {
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--heading);
+  background: var(--surface-muted);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .typeChip {
   display: inline-flex;
   align-items: center;

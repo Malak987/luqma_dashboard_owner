@@ -38,7 +38,7 @@ import { TableVisual } from '../tables/ui/TableVisual';
 import type { DeliveryDriverData } from '../deliveryDrivers/api/deliveryDriver.types';
 import { useStore } from '../store/session/context';
 import { useToast } from '../../components/feedback/ToastContext';
-import { orderLineName, searchDisplayId, orderMinutesAgo, type Order } from './domain/order';
+import { orderLineName, orderPaymentKind, searchDisplayId, orderMinutesAgo, type Order } from './domain/order';
 import {
   ORDER_STATUS_FLOW,
   allowedOwnerStatuses,
@@ -107,6 +107,7 @@ export function OrderDetailsPanel({
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [instaPayConfirmOpen, setInstaPayConfirmOpen] = useState(false);
+  const [paymentMethodChoiceOpen, setPaymentMethodChoiceOpen] = useState(false);
   const [pendingConfirmDriver, setPendingConfirmDriver] = useState<DeliveryDriverData | undefined>();
   const [selectedStatus, setSelectedStatus] = useState<OrderStatus>(order.status);
 
@@ -211,11 +212,16 @@ export function OrderDetailsPanel({
     nextStatus === 'on_the_way' && !order.deliveryDriverId;
   const needsDriverForConfirm = awaitingConfirmDriver && nextStatus === 'confirmed';
   const selectedDriver = drivers?.find((driver) => driver.id === selectedDriverId) ?? null;
-  const isInstaPayOrder = /insta[ _-]?pay/i.test(order.paymentMethod ?? '');
+  const paymentKind = orderPaymentKind(order.paymentMethod);
   const requestStatusUpdate = (status: OrderStatus, driver?: DeliveryDriverData) => {
-    if (status === 'confirmed' && isInstaPayOrder) {
+    if (status === 'confirmed' && paymentKind === 'instaPay') {
       setPendingConfirmDriver(driver);
       setInstaPayConfirmOpen(true);
+      return;
+    }
+    if (status === 'confirmed' && paymentKind === 'unknown') {
+      setPendingConfirmDriver(driver);
+      setPaymentMethodChoiceOpen(true);
       return;
     }
     void onUpdateStatus?.(order.id, status, driver);
@@ -317,6 +323,43 @@ export function OrderDetailsPanel({
         </p>
       </Dialog>
 
+      <Dialog
+        open={paymentMethodChoiceOpen}
+        onClose={() => {
+          setPaymentMethodChoiceOpen(false);
+          setPendingConfirmDriver(undefined);
+        }}
+        title={t('orders.paymentUnknownTitle')}
+        description={t('orders.paymentUnknownBody')}
+        closeLabel={t('common.cancel')}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={updating}
+              onClick={() => {
+                setPaymentMethodChoiceOpen(false);
+                void onUpdateStatus?.(order.id, 'confirmed', pendingConfirmDriver);
+                setPendingConfirmDriver(undefined);
+              }}
+            >
+              {t('orders.paymentCash')}
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                setPaymentMethodChoiceOpen(false);
+                setInstaPayConfirmOpen(true);
+              }}
+            >
+              {t('orders.paymentInstaPay')}
+            </Button>
+          </>
+        }
+      >
+        <p>{searchDisplayId(order)} · {formatCurrency(order.total, locale)}</p>
+      </Dialog>
       <Dialog
         open={instaPayConfirmOpen}
         onClose={() => setInstaPayConfirmOpen(false)}
@@ -659,11 +702,9 @@ export function OrderDetailsPanel({
           {t('orders.deliveryAddress')} ·{' '}
           {order.address || t('orders.addressUnavailableNote')}
         </p>
-        {order.paymentMethod && (
-          <p>
-            {t('orders.paymentMethod')} · {order.paymentMethod}
-          </p>
-        )}
+        <p>
+          {t('orders.paymentMethod')} · {t(({ instaPay: 'orders.paymentInstaPay', cash: 'orders.paymentCash', wallet: 'orders.paymentWallet', unknown: 'orders.paymentUnknown', other: 'orders.paymentOther' } as const)[paymentKind])}
+        </p>
       </section>
       {order.commissionAmount != null && (
         <p>
@@ -845,17 +886,15 @@ export function OrderDetailsPanel({
                 </span>
               </div>
             )}
-            {order.paymentMethod && (
-              <div className={styles.detailRow}>
-                <CreditCard size={14} strokeWidth={1.8} aria-hidden="true" />
-                <span>
-                  <span className={styles.detailLabel}>{t('orders.paymentMethod')}</span>
-                  <span className={styles.detailValue} dir="auto">
-                    {order.paymentMethod}
-                  </span>
+            <div className={styles.detailRow}>
+              <CreditCard size={14} strokeWidth={1.8} aria-hidden="true" />
+              <span>
+                <span className={styles.detailLabel}>{t('orders.paymentMethod')}</span>
+                <span className={styles.detailValue} dir="auto">
+                  {t(({ instaPay: 'orders.paymentInstaPay', cash: 'orders.paymentCash', wallet: 'orders.paymentWallet', unknown: 'orders.paymentUnknown', other: 'orders.paymentOther' } as const)[paymentKind])}
                 </span>
-              </div>
-            )}
+              </span>
+            </div>
           </div>
         </section>
       )}

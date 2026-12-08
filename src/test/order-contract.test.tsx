@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { mapOrder } from '../features/orders/api/order.api';
+import { orderPaymentKind } from '../features/orders/domain/order';
 import { OrderReceipt } from '../features/orders/OrderInvoice';
 import { I18nContext } from '../i18n/context';
 import { en } from '../i18n/en';
@@ -48,6 +49,20 @@ it('renders invoice totals, addons and the missing-location message with escaped
   expect(markup).toContain('&lt;script&gt;');
   expect(markup).not.toContain('<script>');
   expect(markup).not.toContain('maps.google');
+});
+
+it('normalizes payment method variants and treats missing methods as unknown', () => {
+  expect(orderPaymentKind('instaPay')).toBe('instaPay');
+  expect(orderPaymentKind('Insta Pay')).toBe('instaPay');
+  expect(orderPaymentKind('cash')).toBe('cash');
+  expect(orderPaymentKind('cash_on_delivery')).toBe('cash');
+  expect(orderPaymentKind('wallet')).toBe('wallet');
+  expect(orderPaymentKind(null)).toBe('unknown');
+});
+
+it('maps InstaPay payment details when the order response uses the nested contract', () => {
+  const order = mapOrder({ ...dto, instaPayPayment: { storeId: 'store', status: 'pending' } });
+  expect(order.paymentMethod).toBe('instaPay');
 });
 
 it('rejects unknown order types instead of treating them as delivery', () => {
