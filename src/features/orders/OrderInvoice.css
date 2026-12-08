@@ -42,8 +42,8 @@
 
 .receipt-m2f-logo {
   display: block;
-  width: 150px;
-  max-height: 90px;
+  width: 72px;
+  max-height: 48px;
   margin: 10px auto 0;
   object-fit: contain;
 }
