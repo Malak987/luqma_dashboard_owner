@@ -333,6 +333,7 @@ export function mapOrder(value: unknown, scope?: OwnerStoreScope | null): Order 
 
   const assigned = parseAssignedDriver(record);
   const customer = asRecord(record.customer);
+  const nestedStore = asRecord(record.store) ?? asRecord(record.restaurant);
   const nestedAddress = asRecord(record.address) ?? asRecord(record.deliveryAddress);
 
   return {
@@ -358,6 +359,8 @@ export function mapOrder(value: unknown, scope?: OwnerStoreScope | null): Order 
     addressId: isUuid(record.addressId) ? record.addressId : null,
     storeNameAr: firstString(record, ['storeNameAr']),
     storeNameEn: firstString(record, ['storeNameEn']),
+    storeLogoUrl: firstString(record, ['storeLogoUrl', 'restaurantLogoUrl', 'logoUrl']) ??
+      (nestedStore ? firstString(nestedStore, ['logoUrl', 'logo', 'imageUrl']) : null),
     userId: firstString(record, ['userId']),
     tableId: isUuid(record.tableId) ? record.tableId : null,
     tableName: firstString(record, ['tableName']),

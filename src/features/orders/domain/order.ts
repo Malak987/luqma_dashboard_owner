@@ -41,6 +41,7 @@ export interface Order {
   longitude?: number | null;
   storeNameAr?: string | null;
   storeNameEn?: string | null;
+  storeLogoUrl?: string | null;
   storePhone?: string | null;
   storeAddress?: string | null;
   userId?: string | null;
