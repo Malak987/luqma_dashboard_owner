@@ -5,7 +5,7 @@ import { formatCurrency, formatNumber, formatRelativeMinutes } from '../../lib/f
 import { orderStatusMeta } from '../../lib/status';
 import { Badge, StatusBadge } from '../../components/ui/Primitives';
 import { Button } from '../../components/ui/Button';
-import { searchDisplayId, orderMinutesAgo, type Order } from './domain/order';
+import { orderPaymentKind, searchDisplayId, orderMinutesAgo, type Order } from './domain/order';
 import styles from './OrdersPage.module.css';
 
 const TYPE_ICON = {
@@ -29,6 +29,14 @@ export function OrderCard({ order, sequence, selected = false, onOpen, onInvoice
   const typeKey = { delivery: 'orders.typeDelivery', pickup: 'orders.typePickup', dine_in: 'orders.typeDineIn' } as const;
   const TypeIcon = TYPE_ICON[order.orderType];
   const statusMeta = orderStatusMeta[order.status];
+  const paymentKind = orderPaymentKind(order.paymentMethod);
+  const paymentLabelKey = {
+    instaPay: 'orders.paymentInstaPay',
+    cash: 'orders.paymentCash',
+    wallet: 'orders.paymentWallet',
+    unknown: 'orders.paymentUnknown',
+    other: 'orders.paymentOther',
+  } as const;
   return (
     <article
       className={styles.orderCard}
@@ -59,6 +67,7 @@ export function OrderCard({ order, sequence, selected = false, onOpen, onInvoice
             <TypeIcon size={14} strokeWidth={2} aria-hidden="true" />
             {t(typeKey[order.orderType])}
           </span>
+          <span className={styles.paymentChip}>{t(paymentLabelKey[paymentKind])}</span>
           <span title={order.createdAt ? new Date(order.createdAt).toLocaleString(locale) : undefined}><Clock3 size={13} /> {minutes === null ? '—' : formatRelativeMinutes(minutes, locale)}</span>
         </span>
         <span className={styles.cardFooter}>

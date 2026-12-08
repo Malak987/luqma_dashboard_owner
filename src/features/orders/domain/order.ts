@@ -70,6 +70,18 @@ export interface Order {
   paymentMethod: string | null;
 }
 
+export type OrderPaymentKind = 'instaPay' | 'cash' | 'wallet' | 'unknown' | 'other';
+
+/** Normalize the payment labels used by customer checkout and the API. */
+export function orderPaymentKind(value: string | null | undefined): OrderPaymentKind {
+  const normalized = (value ?? '').trim().toLowerCase().replace(/[ _-]/g, '');
+  if (!normalized) return 'unknown';
+  if (['instapay', 'ipn', 'instapaypayment'].includes(normalized)) return 'instaPay';
+  if (['cash', 'cod', 'cashondelivery'].includes(normalized)) return 'cash';
+  if (['wallet', 'ewallet', 'mobilewallet'].includes(normalized)) return 'wallet';
+  return 'other';
+}
+
 export function orderItemsCount(order: Order): number {
   return order.lines.reduce((sum, line) => sum + line.quantity, 0);
 }
