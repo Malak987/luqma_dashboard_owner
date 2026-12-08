@@ -1,5 +1,6 @@
 import { Pencil, Tags } from 'lucide-react';
 import { IconButton } from '../../components/ui/IconButton';
+import { Button } from '../../components/ui/Button';
 import { SafeImage } from '../../components/ui/SafeImage';
 import { Badge, Switch } from '../../components/ui/Primitives';
 import { useI18n } from '../../i18n/context';
@@ -42,6 +43,11 @@ interface CategoryCardProps {
   onSelect?: (category: MenuCategoryData) => void;
   onToggleActive: (category: MenuCategoryData, nextActive: boolean) => void;
   onEdit: (category: MenuCategoryData) => void;
+  scheduleTime?: string;
+  scheduledTime?: string;
+  onScheduleTimeChange?: (category: MenuCategoryData, time: string) => void;
+  onSaveSchedule?: (category: MenuCategoryData) => void;
+  onRemoveSchedule?: (category: MenuCategoryData) => void;
 }
 
 /**
@@ -57,6 +63,11 @@ export function CategoryCard({
   onSelect,
   onToggleActive,
   onEdit,
+  scheduleTime,
+  scheduledTime,
+  onScheduleTimeChange,
+  onSaveSchedule,
+  onRemoveSchedule,
 }: CategoryCardProps) {
   const { t, locale } = useI18n();
   const primaryName =
@@ -70,6 +81,27 @@ export function CategoryCard({
       className={styles.card}
       data-selected={selected ? 'true' : undefined}
     >
+      {onScheduleTimeChange && onSaveSchedule && (
+        <div className={styles.cardSchedule}>
+          <strong>{t('categories.scheduleTitle')}</strong>
+          <div className={styles.cardScheduleControls}>
+            <input
+              type="time"
+              value={scheduleTime ?? '08:00'}
+              onChange={(event) => onScheduleTimeChange(category, event.target.value)}
+              aria-label={t('categories.scheduleTime')}
+              disabled={disabled}
+            />
+            <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onSaveSchedule(category)}>
+              {scheduledTime ? t('categories.scheduleUpdate') : t('categories.scheduleSave')}
+            </Button>
+            {scheduledTime && <>
+              <Badge tone="accent">{t('categories.scheduledAt', { time: scheduledTime })}</Badge>
+              <Button size="sm" variant="ghost" disabled={disabled} onClick={() => onRemoveSchedule?.(category)}>{t('categories.scheduleRemove')}</Button>
+            </>}
+          </div>
+        </div>
+      )}
       <button
         type="button"
         className={styles.cardSelectArea}

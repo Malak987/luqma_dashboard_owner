@@ -77,7 +77,7 @@ export default function CategoriesPage() {
   const [dialogMode, setDialogMode] = useState<'create' | 'edit'>('create');
   const [editingCategory, setEditingCategory] = useState<MenuCategoryData | null>(null);
   const [categorySchedules, setCategorySchedules] = useState<Record<string, { time: string; lastRunDate: string }>>({});
-  const [scheduleTime, setScheduleTime] = useState('08:00');
+  const [scheduleDrafts, setScheduleDrafts] = useState<Record<string, string>>({});
 
   // Selected category + Menu Items state
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
@@ -568,11 +568,12 @@ export default function CategoriesPage() {
   };
 
   const saveCategorySchedule = (category: MenuCategoryData) => {
-    if (!scheduleStorageKey || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(scheduleTime)) return;
+    const time = scheduleDrafts[category.id] ?? categorySchedules[category.id]?.time ?? '08:00';
+    if (!scheduleStorageKey || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return;
     const now = new Date();
     const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const next = { ...categorySchedules, [category.id]: { time: scheduleTime, lastRunDate: scheduleTime <= currentTime ? today : '' } };
+    const next = { ...categorySchedules, [category.id]: { time, lastRunDate: time <= currentTime ? today : '' } };
     setCategorySchedules(next);
     localStorage.setItem(scheduleStorageKey, JSON.stringify(next));
     toast(t('categories.scheduleSaved'), 'success');
@@ -943,6 +944,11 @@ export default function CategoriesPage() {
                         void handleToggleActive(item, nextActive)
                       }
                       onEdit={openEdit}
+                      scheduleTime={scheduleDrafts[category.id] ?? categorySchedules[category.id]?.time ?? '08:00'}
+                      scheduledTime={categorySchedules[category.id]?.time}
+                      onScheduleTimeChange={(item, time) => setScheduleDrafts((drafts) => ({ ...drafts, [item.id]: time }))}
+                      onSaveSchedule={saveCategorySchedule}
+                      onRemoveSchedule={removeCategorySchedule}
                     />
                   ))}
                 </div>
@@ -986,30 +992,6 @@ export default function CategoriesPage() {
                       )}
                     </div>
                   </div>
-                  {scope && (
-                    <div className={styles.categorySchedule}>
-                      <strong>{t('categories.scheduleTitle')}</strong>
-                      <p>{t('categories.scheduleHelp')}</p>
-                      <div className={styles.scheduleControls}>
-                        <input
-                          type="time"
-                          value={scheduleTime}
-                          onChange={(event) => setScheduleTime(event.target.value)}
-                          aria-label={t('categories.scheduleTime')}
-                        />
-                        <Button size="sm" variant="secondary" onClick={() => saveCategorySchedule(selectedCategory)}>
-                          {categorySchedules[selectedCategory.id] ? t('categories.scheduleUpdate') : t('categories.scheduleSave')}
-                        </Button>
-                        {categorySchedules[selectedCategory.id] && (
-                          <>
-                            <Badge tone="accent">{t('categories.scheduledAt', { time: categorySchedules[selectedCategory.id].time })}</Badge>
-                            <Button size="sm" variant="ghost" onClick={() => removeCategorySchedule(selectedCategory)}>{t('categories.scheduleRemove')}</Button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
                   {itemsStatus === 'loading' || itemsStatus === 'idle' ? (
                     <div
                       className={styles.itemsGrid}

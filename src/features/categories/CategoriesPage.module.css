@@ -1,15 +1,17 @@
-.categorySchedule {
-  margin-block: 0 16px;
-  padding: 14px;
+.cardSchedule {
+  display: grid;
+  gap: 7px;
+  margin-block-end: 10px;
+  padding: 10px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--surface-muted);
 }
 
-.categorySchedule strong { color: var(--heading); font-size: 13px; }
-.categorySchedule p { margin: 4px 0 10px; color: var(--muted); font-size: 12px; }
-.scheduleControls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.scheduleControls input { min-height: 36px; padding: 5px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--body); font: inherit; }
+.cardSchedule strong { color: var(--heading); font-size: 11px; }
+.cardScheduleControls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.cardScheduleControls input { min-height: 34px; padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--body); font: inherit; }
+.cardScheduleControls button { min-height: 32px; padding-inline: 8px; font-size: 11px; }
 
 .stats {
   margin-block-end: 14px;
