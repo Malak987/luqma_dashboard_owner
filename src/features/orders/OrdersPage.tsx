@@ -94,6 +94,52 @@ function OrdersContent() {
     [orders, state.search, dateFrom, dateTo],
   );
 
+  // Escalate only unconfirmed orders after ten minutes. Keep the alert visible
+  // until the order is confirmed/cancelled; a transient toast could be missed.
+  const [alertClock, setAlertClock] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setAlertClock(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const overdueOrders = useMemo(
+    () => orders.filter((order) => order.status === 'pending' && order.createdAt && alertClock - Date.parse(order.createdAt) >= 10 * 60_000),
+    [orders, alertClock],
+  );
+  useEffect(() => {
+    if (overdueOrders.length === 0 || document.visibilityState !== 'visible') return;
+    let audio: AudioContext | undefined;
+    let stopped = false;
+    const ring = () => {
+      if (stopped || document.visibilityState !== 'visible') return;
+      try {
+        audio ??= new AudioContext();
+        if (audio.state === 'suspended') void audio.resume();
+        const oscillator = audio.createOscillator();
+        const gain = audio.createGain();
+        oscillator.type = 'square';
+        oscillator.frequency.setValueAtTime(880, audio.currentTime);
+        oscillator.frequency.setValueAtTime(660, audio.currentTime + 0.16);
+        gain.gain.setValueAtTime(0.0001, audio.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.18, audio.currentTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.34);
+        oscillator.connect(gain);
+        gain.connect(audio.destination);
+        oscillator.start();
+        oscillator.stop(audio.currentTime + 0.36);
+      } catch {
+        // Browser audio may be blocked until the user interacts; the urgent
+        // persistent visual alert remains available in that case.
+      }
+    };
+    ring();
+    const timer = window.setInterval(ring, 6_000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      void audio?.close();
+    };
+  }, [overdueOrders.length]);
+
   // Revenue follows the same definition as the Overview analytics and the
   // commission ledger: cancelled orders never count as sales.
   const billableOrders = useMemo(
@@ -179,6 +225,18 @@ function OrdersContent() {
 
   return (
     <div>
+      {overdueOrders.length > 0 && (
+        <div className={styles.overdueAlert} role="alert" aria-live="assertive">
+          <AlertTriangle size={21} aria-hidden="true" />
+          <div>
+            <strong>{t('orders.overdueAlertTitle', { count: overdueOrders.length })}</strong>
+            <p>{overdueOrders.map((order) => order.orderNumber || `#${order.id.slice(0, 8)}`).join(' · ')}</p>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => { cubit.setStatusFilter('pending'); void cubit.refresh(); }}>
+            {t('orders.overdueAlertAction')}
+          </Button>
+        </div>
+      )}
       <PageHeader
         eyebrow={t('orders.eyebrow')}
         title={t('orders.title')}

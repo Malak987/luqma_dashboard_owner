@@ -76,6 +76,8 @@ export default function CategoriesPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogMode, setDialogMode] = useState<'create' | 'edit'>('create');
   const [editingCategory, setEditingCategory] = useState<MenuCategoryData | null>(null);
+  const [categorySchedules, setCategorySchedules] = useState<Record<string, { time: string; lastRunDate: string }>>({});
+  const [scheduleTime, setScheduleTime] = useState('08:00');
 
   // Selected category + Menu Items state
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
@@ -110,6 +112,19 @@ export default function CategoriesPage() {
   const togglingRef = useRef(false);
 
   const scopeKey = scope ? `${scope.ownerId}:${scope.storeId}` : null;
+  const scheduleStorageKey = scopeKey ? `luqma-category-schedules:${scopeKey}` : null;
+  useEffect(() => {
+    if (!scheduleStorageKey) {
+      setCategorySchedules({});
+      return;
+    }
+    try {
+      const saved = localStorage.getItem(scheduleStorageKey);
+      setCategorySchedules(saved ? JSON.parse(saved) as Record<string, { time: string; lastRunDate: string }> : {});
+    } catch {
+      setCategorySchedules({});
+    }
+  }, [scheduleStorageKey]);
   const activeScopeKeyRef = useRef<string | null>(scopeKey);
   activeScopeKeyRef.current = scopeKey;
   const activeItemsKeyRef = useRef<string | null>(null);
@@ -552,6 +567,25 @@ export default function CategoriesPage() {
     }
   };
 
+  const saveCategorySchedule = (category: MenuCategoryData) => {
+    if (!scheduleStorageKey || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(scheduleTime)) return;
+    const now = new Date();
+    const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const next = { ...categorySchedules, [category.id]: { time: scheduleTime, lastRunDate: scheduleTime <= currentTime ? today : '' } };
+    setCategorySchedules(next);
+    localStorage.setItem(scheduleStorageKey, JSON.stringify(next));
+    toast(t('categories.scheduleSaved'), 'success');
+  };
+
+  const removeCategorySchedule = (category: MenuCategoryData) => {
+    if (!scheduleStorageKey) return;
+    const next = { ...categorySchedules };
+    delete next[category.id];
+    setCategorySchedules(next);
+    localStorage.setItem(scheduleStorageKey, JSON.stringify(next));
+  };
+
   const handleToggleActive = async (category: MenuCategoryData, nextActive: boolean) => {
     if (!scope || togglingRef.current || togglingId !== null) {
       return;
@@ -952,6 +986,29 @@ export default function CategoriesPage() {
                       )}
                     </div>
                   </div>
+                  {scope && (
+                    <div className={styles.categorySchedule}>
+                      <strong>{t('categories.scheduleTitle')}</strong>
+                      <p>{t('categories.scheduleHelp')}</p>
+                      <div className={styles.scheduleControls}>
+                        <input
+                          type="time"
+                          value={scheduleTime}
+                          onChange={(event) => setScheduleTime(event.target.value)}
+                          aria-label={t('categories.scheduleTime')}
+                        />
+                        <Button size="sm" variant="secondary" onClick={() => saveCategorySchedule(selectedCategory)}>
+                          {categorySchedules[selectedCategory.id] ? t('categories.scheduleUpdate') : t('categories.scheduleSave')}
+                        </Button>
+                        {categorySchedules[selectedCategory.id] && (
+                          <>
+                            <Badge tone="accent">{t('categories.scheduledAt', { time: categorySchedules[selectedCategory.id].time })}</Badge>
+                            <Button size="sm" variant="ghost" onClick={() => removeCategorySchedule(selectedCategory)}>{t('categories.scheduleRemove')}</Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {itemsStatus === 'loading' || itemsStatus === 'idle' ? (
                     <div

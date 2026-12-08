@@ -1,3 +1,16 @@
+.categorySchedule {
+  margin-block: 0 16px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.categorySchedule strong { color: var(--heading); font-size: 13px; }
+.categorySchedule p { margin: 4px 0 10px; color: var(--muted); font-size: 12px; }
+.scheduleControls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.scheduleControls input { min-height: 36px; padding: 5px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--body); font: inherit; }
+
 .stats {
   margin-block-end: 14px;
 }
