@@ -65,7 +65,8 @@ interface StoreEditDraft {
   nameAr: string; nameEn: string; phoneNumber: string; address: string;
   descriptionAr: string; descriptionEn: string; openTime: string; closeTime: string;
   priceLevel: string; deliveryTimeMinutes: string; deliveryFee: string; taxPercentage: string;
-  instaPayNumber: string; isDelivery: boolean; isDineIn: boolean; isPickup: boolean;
+  instaPayNumber: string; instaPayName: string; instaPayPaymentLink: string;
+  isDelivery: boolean; isDineIn: boolean; isPickup: boolean;
 }
 
 function priceLevelKey(level: number | null): TranslationKey | null {
@@ -160,7 +161,8 @@ export function RestaurantSettingsCard() {
       openTime: store.openTime?.slice(0, 5) ?? '', closeTime: store.closeTime?.slice(0, 5) ?? '',
       priceLevel: String(store.priceLevel ?? 2), deliveryTimeMinutes: String(store.deliveryTimeMinutes ?? ''),
       deliveryFee: String(store.deliveryFee ?? ''), taxPercentage: String(store.taxPercentage ?? ''),
-      instaPayNumber: store.instaPayNumber ?? '', isDelivery: store.isDelivery ?? true,
+      instaPayNumber: store.instaPayNumber ?? '', instaPayName: store.instaPayName ?? '',
+      instaPayPaymentLink: store.instaPayPaymentLink ?? '', isDelivery: store.isDelivery ?? true,
       isDineIn: store.isDineIn ?? true, isPickup: store.isPickup ?? true,
     });
     setEditOpen(true);
@@ -181,7 +183,8 @@ export function RestaurantSettingsCard() {
         deliveryFee: editDraft.deliveryFee === '' ? null : Number(editDraft.deliveryFee),
         taxPercentage: editDraft.taxPercentage === '' ? (store.taxPercentage ?? 0) : Number(editDraft.taxPercentage),
         isPickup: editDraft.isPickup, isDineIn: editDraft.isDineIn, isDelivery: editDraft.isDelivery,
-        instaPayNumber: editDraft.instaPayNumber.trim(), latitude: store.latitude, longitude: store.longitude,
+        instaPayNumber: editDraft.instaPayNumber.trim(), instaPayName: editDraft.instaPayName.trim(),
+        instaPayPaymentLink: editDraft.instaPayPaymentLink.trim(), latitude: store.latitude, longitude: store.longitude,
         cuisineIds: store.cuisines.every((item) => item.id) ? store.cuisines.map((item) => item.id!) : null,
         imageUrls: store.images.length > 0 ? [...store.images] : null,
       });
@@ -494,6 +497,8 @@ export function RestaurantSettingsCard() {
             <label className={styles.editField}><span>{t('store.deliveryFee')}</span><input type="number" min="0" step="0.01" value={editDraft.deliveryFee} onChange={(event) => setEditDraft({ ...editDraft, deliveryFee: event.target.value })} /></label>
             <label className={styles.editField}><span>{t('store.servicePercentage')}</span><input type="number" min="0" max="100" step="0.01" value={editDraft.taxPercentage} onChange={(event) => setEditDraft({ ...editDraft, taxPercentage: event.target.value })} /></label>
             <label className={styles.editField}><span>{t('store.instaPayNumber')}</span><input value={editDraft.instaPayNumber} onChange={(event) => setEditDraft({ ...editDraft, instaPayNumber: event.target.value })} /></label>
+            <label className={styles.editField}><span>{t('store.instaPayName')}</span><input value={editDraft.instaPayName} onChange={(event) => setEditDraft({ ...editDraft, instaPayName: event.target.value })} /></label>
+            <label className={styles.editField}><span>{t('store.instaPayPaymentLink')}</span><input type="url" value={editDraft.instaPayPaymentLink} onChange={(event) => setEditDraft({ ...editDraft, instaPayPaymentLink: event.target.value })} /></label>
           </div>
           <fieldset className={styles.serviceOptions}><legend>{t('store.orderMethods')}</legend>
             {([['isDelivery', 'store.serviceDelivery'], ['isDineIn', 'store.serviceDineIn'], ['isPickup', 'store.servicePickup']] as const).map(([field, label]) => <label key={field}><input type="checkbox" checked={editDraft[field]} onChange={(event) => setEditDraft({ ...editDraft, [field]: event.target.checked })} />{t(label)}</label>)}

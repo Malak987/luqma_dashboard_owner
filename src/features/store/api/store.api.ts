@@ -156,6 +156,8 @@ function assertStoreUpdate(value: unknown): asserts value is OwnerStoreUpdateReq
     (candidate.isDineIn !== undefined && typeof candidate.isDineIn !== 'boolean') ||
     (candidate.isDelivery !== undefined && typeof candidate.isDelivery !== 'boolean') ||
     (candidate.instaPayNumber !== undefined && typeof candidate.instaPayNumber !== 'string') ||
+    (candidate.instaPayName !== undefined && typeof candidate.instaPayName !== 'string') ||
+    (candidate.instaPayPaymentLink !== undefined && typeof candidate.instaPayPaymentLink !== 'string') ||
     !isFiniteOrNull(candidate.latitude) ||
     !isFiniteOrNull(candidate.longitude) ||
     !isStringArrayOrNull(candidate.cuisineIds) ||
@@ -203,6 +205,8 @@ export function serializeOwnerStoreUpdate(
     ...(request.isDineIn !== undefined ? { isDineIn: request.isDineIn } : {}),
     ...(request.isDelivery !== undefined ? { isDelivery: request.isDelivery } : {}),
     ...(request.instaPayNumber !== undefined ? { instaPayNumber: request.instaPayNumber } : {}),
+    ...(request.instaPayName !== undefined ? { instaPayName: request.instaPayName } : {}),
+    ...(request.instaPayPaymentLink !== undefined ? { instaPayPaymentLink: request.instaPayPaymentLink } : {}),
     latitude: request.latitude,
     longitude: request.longitude,
     cuisineIds: request.cuisineIds,

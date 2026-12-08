@@ -114,18 +114,30 @@ function OrdersContent() {
       try {
         audio ??= new AudioContext();
         if (audio.state === 'suspended') void audio.resume();
-        const oscillator = audio.createOscillator();
-        const gain = audio.createGain();
-        oscillator.type = 'square';
-        oscillator.frequency.setValueAtTime(880, audio.currentTime);
-        oscillator.frequency.setValueAtTime(660, audio.currentTime + 0.16);
-        gain.gain.setValueAtTime(0.0001, audio.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.18, audio.currentTime + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.34);
-        oscillator.connect(gain);
-        gain.connect(audio.destination);
-        oscillator.start();
-        oscillator.stop(audio.currentTime + 0.36);
+        const now = audio.currentTime;
+        // Three longer, alternating alarm blasts instead of the previous tiny
+        // single chirp. A strong but bounded gain helps it cut through kitchen
+        // noise without clipping the browser audio output.
+        const pattern = [
+          { offset: 0, duration: 0.48, frequency: 980 },
+          { offset: 0.64, duration: 0.48, frequency: 760 },
+          { offset: 1.28, duration: 0.82, frequency: 980 },
+        ];
+        for (const tone of pattern) {
+          const oscillator = audio.createOscillator();
+          const gain = audio.createGain();
+          const start = now + tone.offset;
+          oscillator.type = 'square';
+          oscillator.frequency.setValueAtTime(tone.frequency, start);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.exponentialRampToValueAtTime(0.58, start + 0.025);
+          gain.gain.setValueAtTime(0.58, start + tone.duration - 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + tone.duration);
+          oscillator.connect(gain);
+          gain.connect(audio.destination);
+          oscillator.start(start);
+          oscillator.stop(start + tone.duration);
+        }
       } catch {
         // Browser audio may be blocked until the user interacts; the urgent
         // persistent visual alert remains available in that case.

@@ -36,6 +36,8 @@ export interface OwnerStore {
   isDineIn?: boolean | null;
   isDelivery?: boolean | null;
   instaPayNumber?: string | null;
+  instaPayName?: string | null;
+  instaPayPaymentLink?: string | null;
   latitude: number | null;
   longitude: number | null;
   isActive: boolean;
@@ -228,6 +230,8 @@ export function mapOwnerStore(data: unknown, scope: OwnerStoreScope): OwnerStore
     isDineIn: optionalBoolean(candidate.isDineIn, 'isDineIn'),
     isDelivery: optionalBoolean(candidate.isDelivery, 'isDelivery'),
     instaPayNumber: optionalString(candidate.instaPayNumber, 'instaPayNumber'),
+    instaPayName: optionalString(candidate.instaPayName, 'instaPayName'),
+    instaPayPaymentLink: optionalString(candidate.instaPayPaymentLink, 'instaPayPaymentLink'),
     latitude: coordinates.latitude,
     longitude: coordinates.longitude,
     isActive: candidate.isActive,

@@ -33,6 +33,8 @@ export interface StoreDetailsData {
   isDineIn?: boolean;
   isDelivery?: boolean;
   instaPayNumber?: string | null;
+  instaPayName?: string | null;
+  instaPayPaymentLink?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   isActive: boolean;
@@ -67,6 +69,8 @@ export interface OwnerStoreUpdateRequest {
   isDineIn?: boolean;
   isDelivery?: boolean;
   instaPayNumber?: string;
+  instaPayName?: string;
+  instaPayPaymentLink?: string;
   latitude: number | null;
   longitude: number | null;
   cuisineIds: string[] | null;

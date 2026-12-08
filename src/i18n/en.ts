@@ -726,6 +726,8 @@ export const en = {
   'store.serviceDineIn': 'Dine-in / tables',
   'store.servicePickup': 'Takeaway / pickup',
   'store.instaPayNumber': 'InstaPay number',
+  'store.instaPayName': 'InstaPay account name',
+  'store.instaPayPaymentLink': 'InstaPay payment link',
   'store.saveButton': 'Save changes',
   'store.savingButton': 'Saving…',
   'store.cancelButton': 'Cancel',
