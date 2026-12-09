@@ -5,7 +5,13 @@ import { formatCurrency, formatNumber, formatRelativeMinutes } from '../../lib/f
 import { orderStatusMeta } from '../../lib/status';
 import { Badge, StatusBadge } from '../../components/ui/Primitives';
 import { Button } from '../../components/ui/Button';
-import { orderPaymentKind, searchDisplayId, orderMinutesAgo, type Order } from './domain/order';
+import {
+  ORDER_PAYMENT_LABEL_KEY,
+  orderPaymentKind,
+  searchDisplayId,
+  orderMinutesAgo,
+  type Order,
+} from './domain/order';
 import styles from './OrdersPage.module.css';
 
 const TYPE_ICON = {
@@ -30,13 +36,7 @@ export function OrderCard({ order, sequence, selected = false, onOpen, onInvoice
   const TypeIcon = TYPE_ICON[order.orderType];
   const statusMeta = orderStatusMeta[order.status];
   const paymentKind = orderPaymentKind(order.paymentMethod);
-  const paymentLabelKey = {
-    instaPay: 'orders.paymentInstaPay',
-    cash: 'orders.paymentCash',
-    wallet: 'orders.paymentWallet',
-    unknown: 'orders.paymentUnknown',
-    other: 'orders.paymentOther',
-  } as const;
+  const paymentLabelKey = ORDER_PAYMENT_LABEL_KEY;
   return (
     <article
       className={styles.orderCard}

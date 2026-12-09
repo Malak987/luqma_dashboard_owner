@@ -23,7 +23,7 @@ import {
 } from './domain/order';
 import {
   ORDER_STATUSES,
-  updateFailureToastKey,
+  updateFailureMessage,
   type OrderStatus,
 } from './domain/orderStatus';
 import { OrderInvoice, OrderReceipt } from './OrderInvoice';
@@ -197,14 +197,22 @@ function OrdersContent() {
     status: OrderStatus,
     driver?: DeliveryDriverData,
   ): Promise<boolean> => {
-    const target = orders.find((order) => order.id === id);
+    const target =
+      orders.find((order) => order.id === id) ?? state.trackedOrders[id];
     const ok = await cubit.updateStatus(id, status, driver);
+    const failure = cubit.getState().updateError;
     toast(
       ok
         ? t('orders.updateSuccess')
-        : t(updateFailureToastKey(cubit.getState().updateError, 'orders.updateError')),
+        : failure instanceof ApiError && failure.kind === 'order-stale'
+          ? `${t('orders.updateError')} ${t('orders.updateStaleStatus')}`
+          : updateFailureMessage(failure, 'orders.updateError', t),
       ok ? 'success' : 'error',
     );
+    // A rejected change means the dashboard's copy is out of date (another
+    // device moved the order, the server imposed a rule, …). Re-read the real
+    // state quietly so the next click is based on the truth.
+    if (!ok) void cubit.silentRefresh();
     if (ok && status === 'delivered' && target?.orderType === 'dine_in' && target.tableId) {
       // The table stays unavailable for 30 more minutes, then the watcher
       // re-activates it on the backend automatically.
@@ -219,7 +227,7 @@ function OrdersContent() {
     toast(
       ok
         ? t('orders.driverAssignSuccess')
-        : t(updateFailureToastKey(cubit.getState().updateError, 'orders.driverAssignError')),
+        : updateFailureMessage(cubit.getState().updateError, 'orders.driverAssignError', t),
       ok ? 'success' : 'error',
     );
     return ok;

@@ -311,8 +311,11 @@ export const ar: Dictionary = {
   'orders.applyStatus': 'تطبيق',
   'orders.updateSuccess': 'تم تحديث حالة الطلب.',
   'orders.updateError': 'تعذّر تحديث حالة الطلب. حاول مرة أخرى.',
+  'orders.updateStaleStatus':
+    'حالة الطلب اتغيّرت من مكان تاني (مثلًا من جهاز أو موظف آخر). اضغط تحديث وشوف الحالة الحقيقية قبل ما تجرّب تاني.',
   'orders.serverUnavailable':
     'خدمة تحديث الطلبات متوقفة حاليًا من جهة الخادم، وحالة الطلب لم تتغيّر. جرّب لاحقًا، ولو استمرت كلم دعم لقمة.',
+  'orders.serverReason': 'سبب الرفض من الخادم:',
   'orders.advanceTo': 'التقدّم إلى {status}',
   'orders.allRestaurants': 'كل المطاعم',
   'orders.allPayments': 'كل طرق الدفع',

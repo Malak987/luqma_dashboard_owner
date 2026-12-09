@@ -6,7 +6,14 @@ import { useI18n } from '../../i18n/context';
 import { formatCurrency } from '../../lib/format';
 import { Dialog } from '../../components/ui/Dialog';
 import { Button } from '../../components/ui/Button';
-import { orderLineName, searchDisplayId, type Order, type OrderLine } from './domain/order';
+import {
+  ORDER_PAYMENT_LABEL_KEY,
+  orderLineName,
+  orderPaymentKind,
+  searchDisplayId,
+  type Order,
+  type OrderLine,
+} from './domain/order';
 import { OrderLocation } from './OrderLocation';
 import './OrderInvoice.css';
 import { printOrderElement } from './printOrder';
@@ -23,6 +30,9 @@ export function OrderReceipt({ order, variant = 'invoice' }: { order: Order; var
   const { t, locale, dir } = useI18n();
   const ticket = variant === 'ticket';
   const storeName = locale === 'ar' ? order.storeNameAr || order.storeNameEn : order.storeNameEn || order.storeNameAr;
+  // The invoice prints the payment *method* (cash / InstaPay / …) — never the
+  // raw enum number the API may send.
+  const paymentLabel = t(ORDER_PAYMENT_LABEL_KEY[orderPaymentKind(order.paymentMethod)]);
   const dateLabel = order.createdAt
     ? new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', {
         dateStyle: 'medium',
@@ -60,7 +70,7 @@ export function OrderReceipt({ order, variant = 'invoice' }: { order: Order; var
             <p><MapPin size={12} aria-hidden="true" /> <span dir="auto">{order.address}</span></p>
           )}
           {order.tableName && <p>{t('orders.table')} · <span dir="auto">{order.tableName}</span></p>}
-          {order.paymentMethod && <p>{t('orders.paymentMethod')} · {order.paymentMethod}</p>}
+          <p>{t('orders.paymentMethod')} · {paymentLabel}</p>
         </div>
         {order.deliveryDriver && (
           <div className="receipt-party">

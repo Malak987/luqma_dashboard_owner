@@ -317,19 +317,50 @@ export class OrdersCubit {
     driver?: DeliveryDriverData,
   ): Promise<boolean> {
     const scope = this.scope;
-    if (!scope || this.state.updatingId !== null) {
+    if (!scope) {
+      this.emit({ updateError: new ApiError('ownership-unverified', 'No verified store scope.') });
       return false;
     }
-    const current = this.state.orders.find((order) => order.id === id);
-    if (!current || !allowedOwnerStatuses(current.status, current.orderType).includes(status)) return false;
+    // One action at a time: a second click while the first request is in
+    // flight is ignored, and the UI keeps its loading state on the first one.
+    if (this.state.updatingId !== null) {
+      return false;
+    }
+    // The order may be opened from a page the list has moved away from (page
+    // change or filter), where it only lives in `trackedOrders`. Without this
+    // fallback every action on such an order silently did nothing.
+    const current =
+      this.state.orders.find((order) => order.id === id) ?? this.state.trackedOrders[id];
+    if (!current) {
+      this.emit({ updateError: new ApiError('order-stale', 'The order is no longer available.') });
+      return false;
+    }
+    if (!allowedOwnerStatuses(current.status, current.orderType).includes(status)) {
+      // Usually means the displayed status is stale (someone else already
+      // advanced the order): say so instead of a generic failure.
+      this.emit({ updateError: new ApiError('order-stale', 'Stale order status.') });
+      return false;
+    }
     // Driver input is only accepted where the rule allows it: the order must
     // be Ready and still without a driver. Any other call is rejected rather
     // than silently attaching a driver to a Pending/Confirmed/Preparing order.
-    if (driver && !canAssignDeliveryDriver(current.status, current.orderType)) return false;
-    if (driver && current.deliveryDriverId) return false;
+    if (driver && !canAssignDeliveryDriver(current.status, current.orderType)) {
+      this.emit({ updateError: new ApiError('order-rule', 'Driver only at Ready.') });
+      return false;
+    }
+    if (driver && current.deliveryDriverId) {
+      this.emit({ updateError: new ApiError('order-rule', 'Driver already assigned.') });
+      return false;
+    }
     if (driver) {
-      if (!driver.isActive) return false;
-      if (driver.storeId && !sameUuid(driver.storeId, scope.storeId)) return false;
+      if (!driver.isActive) {
+        this.emit({ updateError: new ApiError('order-rule', 'Driver is inactive.') });
+        return false;
+      }
+      if (driver.storeId && !sameUuid(driver.storeId, scope.storeId)) {
+        this.emit({ updateError: new ApiError('order-rule', 'Driver of another store.') });
+        return false;
+      }
     }
     this.controller?.abort();
     this.controller = null;
@@ -396,12 +427,15 @@ export class OrdersCubit {
       this.state.orders.find((order) => order.id === id) ?? this.state.trackedOrders[id];
     // Ready only, delivery only, and only while no driver is assigned yet.
     if (!current || !needsDeliveryDriver(current.status, current.orderType, Boolean(current.deliveryDriverId))) {
+      this.emit({ updateError: new ApiError('order-rule', 'Driver only at Ready.') });
       return false;
     }
     if (!driver.isActive) {
+      this.emit({ updateError: new ApiError('order-rule', 'Driver is inactive.') });
       return false;
     }
     if (driver.storeId && !sameUuid(driver.storeId, scope.storeId)) {
+      this.emit({ updateError: new ApiError('order-rule', 'Driver of another store.') });
       return false;
     }
     this.controller?.abort();

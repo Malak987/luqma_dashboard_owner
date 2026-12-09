@@ -72,15 +72,40 @@ export interface Order {
 
 export type OrderPaymentKind = 'instaPay' | 'cash' | 'wallet' | 'unknown' | 'other';
 
-/** Normalize the payment labels used by customer checkout and the API. */
-export function orderPaymentKind(value: string | null | undefined): OrderPaymentKind {
-  const normalized = (value ?? '').trim().toLowerCase().replace(/[ _-]/g, '');
+/**
+ * Normalize the payment labels used by customer checkout and the API.
+ *
+ * The order payload sometimes carries the numeric `PaymentMethod` enum
+ * (0 = cash, 1 = InstaPay) instead of its name, so the raw enum value is
+ * mapped here as well — the invoice must never print a bare number.
+ */
+export function orderPaymentKind(
+  value: string | number | null | undefined,
+): OrderPaymentKind {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    if (value === 0) return 'cash';
+    if (value === 1) return 'instaPay';
+    return 'other';
+  }
+  const normalized = (value ?? '').toString().trim().toLowerCase().replace(/[ _-]/g, '');
   if (!normalized) return 'unknown';
   if (['instapay', 'ipn', 'instapaypayment'].includes(normalized)) return 'instaPay';
   if (['cash', 'cod', 'cashondelivery'].includes(normalized)) return 'cash';
   if (['wallet', 'ewallet', 'mobilewallet'].includes(normalized)) return 'wallet';
+  // Numeric enum received as a string ("0" / "1").
+  if (normalized === '0') return 'cash';
+  if (normalized === '1') return 'instaPay';
   return 'other';
 }
+
+/** i18n key for a normalized payment kind (shared by invoice, card and details). */
+export const ORDER_PAYMENT_LABEL_KEY = {
+  instaPay: 'orders.paymentInstaPay',
+  cash: 'orders.paymentCash',
+  wallet: 'orders.paymentWallet',
+  unknown: 'orders.paymentUnknown',
+  other: 'orders.paymentOther',
+} as const;
 
 export function orderItemsCount(order: Order): number {
   return order.lines.reduce((sum, line) => sum + line.quantity, 0);

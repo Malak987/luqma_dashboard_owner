@@ -1,6 +1,6 @@
 import { apiRequest } from '../../../lib/api/client';
 import { isApiEnvelope } from '../../../lib/api/envelope';
-import { ApiError } from '../../../lib/api/errors';
+import { ApiError, extractServerMessage } from '../../../lib/api/errors';
 import { sameUuid } from '../../../lib/uuid';
 import {
   isUuid,
@@ -512,10 +512,29 @@ export async function updateOrderStatus(
     method: 'PUT', body: serializeUpdateOrderStatusRequest(status, deliveryDriverId), signal,
   });
   if (!isApiEnvelope(response) || !response.isSucceeded) {
-    throw new ApiError('business', 'Order status update failed.');
+    // Surface the backend's own rejection text (e.g. a driver rule, a stale
+    // status, or a table conflict) instead of an opaque generic failure.
+    throw new ApiError(
+      'business',
+      'Order status update failed.',
+      undefined,
+      extractServerMessage(response) ?? undefined,
+    );
+  }
+  // The backend sometimes answers 200 with an empty (or partial) body. The
+  // status change already happened, so it must not be reported as a failure:
+  // the Cubit keeps its optimistic status in that case.
+  if (response.data === null || response.data === undefined) {
+    return undefined as unknown as Order;
   }
   const updated = mapOrder(response.data, verifiedScope);
-  if (updated.status !== status || !sameUuid(updated.id, verifiedId)) throw invalidOrderResponse('Order identity changed.');
+  if (!sameUuid(updated.id, verifiedId)) throw invalidOrderResponse('Order identity changed.');
+  // If the API echoed an older status, do not overwrite the change the Owner
+  // just made (it would look like the update silently failed). The Cubit keeps
+  // the requested status and the next refresh reconciles with the server.
+  if (updated.status !== status) {
+    return { ...updated, status };
+  }
   return enrichOrder(updated, new Map(), signal);
 }
 
