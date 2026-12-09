@@ -128,6 +128,33 @@ It reports the shape of GetProfile, Order/GetAll, Account/GetUserById,
 ConfirmPhoneNumber (opt-in via `LUQMA_CONFIRM_PHONE=1`), Offer/GetAll and
 Offer/GetById, and never prints tokens, emails, or full customer records.
 
+## Background alert sound (no Firebase)
+
+The alert sound keeps working while the dashboard sits in **another tab,
+minimised, or behind other windows** — the Owner does not have to keep it as
+the visible tab:
+
+- A tiny dedicated Worker (`src/lib/backgroundHeartbeat.ts`) owns the 15 s
+  order poll, because Chrome/Edge throttle main-thread timers to ~1/minute in
+  hidden tabs. It falls back to a plain interval where workers are blocked.
+- Once the alert sound is switched on, a silent zero-gain audio graph keeps
+  the `AudioContext` alive (`keepAlertAudioAlive`). An audible tab is not
+  frozen by Chrome, and Safari no longer stops the context for being idle.
+- The context is resumed on `focus`/`visibilitychange` and retried every
+  minute, so a suspended context recovers by itself.
+- While the tab is hidden and permission is granted, each alert also raises an
+  OS notification (`Notification` API) so the sound is not the only signal.
+
+Limits, stated honestly:
+
+- **The tab must still be open.** Browsers kill a closed tab's JavaScript, so
+  no sound can play after it is closed. That case needs a server-sent Web Push
+  (service worker + a server that holds the credentials) — not done here.
+- The browser must have had one interaction since load (standard autoplay
+  policy); the first click anywhere unlocks audio.
+- Installing the dashboard as a PWA (Chrome/Edge) keeps it alive more
+  aggressively, but is not required.
+
 ## Security notes
 
 - The only dashboard role is the exact string **Owner**. Frontend checks do not

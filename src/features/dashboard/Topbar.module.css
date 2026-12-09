@@ -571,3 +571,13 @@ html[data-theme='dark'] .unreadDot {
     font-size: 11px;
   }
 }
+
+.backgroundHint {
+  margin: 0;
+  padding: 7px 12px;
+  border-block-end: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.55;
+}

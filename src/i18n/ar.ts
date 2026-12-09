@@ -980,6 +980,8 @@ export const ar: Dictionary = {
   'notifications.markAllRead': 'تحديد الكل كمقروء',
   'notifications.empty': 'لا توجد إشعارات جديدة.',
   'notifications.readyOrder': 'طلب بقى جاهز',
+  'notifications.backgroundSoundOn': 'صوت التنبيه يفضل شغال والتاب في الخلفية — مش محتاج تسيبه مفتوح قدامك.',
+  'notifications.backgroundSoundOff': 'فعّل صوت التنبيه ليصلك تنبيه وأنت على تاب آخر.',
   'notifications.soundOn': 'صوت التنبيه شغال',
   'notifications.soundOff': 'صوت التنبيه مقفول',
   'orders.requestedTitle': 'المطلوب تجهيزه',

@@ -6,6 +6,8 @@
 
 let sharedContext: AudioContext | null = null;
 let unlocked = false;
+/** Silence-only graph kept running so mobile browsers never kill the context. */
+let keepAliveStarted = false;
 
 function getContext(): AudioContext | null {
   try {
@@ -34,6 +36,62 @@ export function unlockAlertAudio(): void {
 
 export function isAlertAudioUnlocked(): boolean {
   return unlocked;
+}
+
+/**
+ * Background-tab hardening.
+ *
+ * Chrome does not suspend a tab that is producing audio, and Safari/iOS stops
+ * an `AudioContext` that has been silent for a while. Both are handled by
+ * running a permanently connected zero-gain source once the Owner enables the
+ * alert sound, so a new order still rings while the dashboard sits in a
+ * background tab.
+ *
+ * Returns false when WebAudio is unavailable.
+ */
+export function keepAlertAudioAlive(): boolean {
+  const context = getContext();
+  if (!context) return false;
+  unlockAlertAudio();
+  if (keepAliveStarted) return true;
+
+  try {
+    const buffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    const gain = context.createGain();
+    // Audible gain of zero: inaudible, but the tab still counts as playing
+    // audio, which keeps timers and the AudioContext from being frozen.
+    gain.gain.value = 0;
+    source.connect(gain);
+    gain.connect(context.destination);
+    source.start();
+    keepAliveStarted = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resumes playback if the browser suspended the context (e.g. after the tab
+ * was in the background) and reports whether audio can play right now.
+ */
+export function ensureAlertAudioRunning(): boolean {
+  const context = getContext();
+  if (!context) return false;
+  const state: string = context.state;
+  if (state === 'running') return true;
+  // resume() resolves asynchronously; the current alert may not be heard if
+  // the browser blocks it, but the next tick is.
+  void context.resume().catch(() => undefined);
+  return false;
+}
+
+/** New order = long siren; ready order = short chirp (falls back silently). */
+export function playAttentionSound(kind: 'new-order' | 'ready-order'): boolean {
+  return kind === 'new-order' ? playNewOrderSound() : playReadySound();
 }
 
 function beep(context: AudioContext, startAt: number, frequency: number, duration = 0.22): void {
@@ -65,6 +123,8 @@ export function playNewOrderSound(): boolean {
       void context.resume().catch(() => undefined);
       if (!unlocked) return false;
     }
+    // Keep the context from being frozen between alerts while the sound is on.
+    keepAlertAudioAlive();
     const start = context.currentTime + 0.05;
     const pattern: [number, number][] = [
       [0, 988],
@@ -94,6 +154,7 @@ export function playReadySound(): boolean {
       void context.resume().catch(() => undefined);
       if (!unlocked) return false;
     }
+    keepAlertAudioAlive();
     const start = context.currentTime + 0.05;
     beep(context, start, 880, 0.16);
     beep(context, start + 0.2, 1175, 0.2);

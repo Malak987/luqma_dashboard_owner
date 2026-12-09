@@ -986,6 +986,8 @@ export const en = {
   'notifications.markAllRead': 'Mark all as read',
   'notifications.empty': 'You are all caught up.',
   'notifications.readyOrder': 'Order is ready',
+  'notifications.backgroundSoundOn': 'The alert sound keeps working while this tab is in the background — you do not need to keep it visible.',
+  'notifications.backgroundSoundOff': 'Turn the alert sound on to be notified while the dashboard is in another tab.',
   'notifications.soundOn': 'Alert sound on',
   'notifications.soundOff': 'Alert sound off',
   'orders.requestedTitle': 'What to prepare',
