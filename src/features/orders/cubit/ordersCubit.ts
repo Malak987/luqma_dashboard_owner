@@ -6,6 +6,7 @@ import { sortOrdersNewestFirst, type Order } from '../domain/order';
 import {
   allowedOwnerStatuses,
   canAssignDeliveryDriver,
+  needsDeliveryDriver,
   type OrderStatus,
   type OrderType,
 } from '../domain/orderStatus';
@@ -305,12 +306,10 @@ export class OrdersCubit {
    * active status filter no longer matches, the order leaves the list.
    * Returns true on success so the UI can toast accordingly.
    *
-   * Verified live backend rule (2026-12-03): accepting a delivery order
-   * (Pending → Confirmed) is rejected with HTTP 400 unless a
-   * `deliveryDriverId` of the same store is sent in the same request
-   * ("يجب اختيار سائق التوصيل عند قبول طلب التوصيل"). Pass `driver` for that
-   * transition so acceptance and assignment happen atomically. Later
-   * transitions keep the already-assigned driver automatically.
+   * Owner rule for drivers: a driver is only chosen once the order is
+   * prepared (Ready, 3). Accepting a delivery order (Pending → Confirmed) is
+   * therefore a plain status update with no driver. An existing assignment on
+   * the order is always sent back so later transitions can never drop it.
    */
   async updateStatus(
     id: string,
@@ -323,6 +322,11 @@ export class OrdersCubit {
     }
     const current = this.state.orders.find((order) => order.id === id);
     if (!current || !allowedOwnerStatuses(current.status, current.orderType).includes(status)) return false;
+    // Driver input is only accepted where the rule allows it: the order must
+    // be Ready and still without a driver. Any other call is rejected rather
+    // than silently attaching a driver to a Pending/Confirmed/Preparing order.
+    if (driver && !canAssignDeliveryDriver(current.status, current.orderType)) return false;
+    if (driver && current.deliveryDriverId) return false;
     if (driver) {
       if (!driver.isActive) return false;
       if (driver.storeId && !sameUuid(driver.storeId, scope.storeId)) return false;
@@ -390,7 +394,8 @@ export class OrdersCubit {
     }
     const current =
       this.state.orders.find((order) => order.id === id) ?? this.state.trackedOrders[id];
-    if (!current || !canAssignDeliveryDriver(current.status, current.orderType)) {
+    // Ready only, delivery only, and only while no driver is assigned yet.
+    if (!current || !needsDeliveryDriver(current.status, current.orderType, Boolean(current.deliveryDriverId))) {
       return false;
     }
     if (!driver.isActive) {

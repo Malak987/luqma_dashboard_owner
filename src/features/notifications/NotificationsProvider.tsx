@@ -14,6 +14,9 @@ import { searchDisplayId, type Order } from '../orders/domain/order';
 import type { OrderStatus } from '../orders/domain/orderStatus';
 import { useStore } from '../store/session/context';
 import { playNewOrderSound, playReadySound, unlockAlertAudio } from './sound';
+import { startBackgroundTicker } from '../../lib/backgroundHeartbeat';
+import { ensureAlertAudioRunning, keepAlertAudioAlive } from './sound';
+import { backgroundAlertFor, canUseSystemNotifications } from './systemNotification';
 
 import {
   NotificationsContext,
@@ -100,6 +103,27 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  /**
+   * While the alert sound is on, keep a silent audio graph running and resume
+   * the context as soon as the tab becomes visible again. Together with the
+   * worker ticker below this is what keeps the alert audible in a background
+   * tab (without Firebase or any push service).
+   */
+  useEffect(() => {
+    if (!soundEnabled) return;
+    keepAlertAudioAlive();
+    const resume = () => ensureAlertAudioRunning();
+    window.addEventListener('focus', resume);
+    document.addEventListener('visibilitychange', resume);
+    // A browser can suspend audio in a hidden tab; retry on every poll tick.
+    const ticker = startBackgroundTicker(resume, 60_000);
+    return () => {
+      window.removeEventListener('focus', resume);
+      document.removeEventListener('visibilitychange', resume);
+      ticker.stop();
+    };
+  }, [soundEnabled]);
+
   // (Re)load persisted state whenever the verified store changes.
   useEffect(() => {
     baselinedRef.current = false;
@@ -118,6 +142,28 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       if (storeId) writeJson(storageKey('notifications', storeId), next.slice(0, MAX_NOTIFICATIONS));
     },
     [storeId],
+  );
+
+  /**
+   * Raises an OS notification when the dashboard is not the visible tab, so
+   * the sound and the toast are not the only signals. It reuses the
+   * Notification permission the Owner already granted; if the browser has no
+   * permission it silently does nothing (sound still plays).
+   */
+  const raiseBackgroundAlert = useCallback(
+    (notification: DashboardNotification) => {
+      if (typeof document === 'undefined' || !document.hidden) return;
+      if (!soundEnabledRef.current || !canUseSystemNotifications()) return;
+      backgroundAlertFor(notification, {
+        title:
+          notification.kind === 'new-order'
+            ? t('notifications.newOrder')
+            : t('notifications.readyOrder'),
+        body: `${notification.customerName || t('orders.unknownCustomer')} · ${formatCurrency(notification.total, locale)}`,
+        lang: locale,
+      });
+    },
+    [t, locale],
   );
 
   const poll = useCallback(async () => {
@@ -174,21 +220,30 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       if (soundEnabledRef.current) playNewOrderSound();
       const newest = fresh.find((item) => item.kind === 'new-order');
       if (newest) {
+        raiseBackgroundAlert(newest);
         toast(
           `${t('notifications.newOrder')} · ${newest.customerName || t('orders.unknownCustomer')} · ${formatCurrency(newest.total, locale)}`,
           'info',
         );
       }
-    } else if (hasNewReady && soundEnabledRef.current) {
-      playReadySound();
+    } else if (hasNewReady) {
+      const ready = fresh.find((item) => item.kind === 'ready-order');
+      if (ready) raiseBackgroundAlert(ready);
+      if (soundEnabledRef.current) playReadySound();
     }
-  }, [scope, storeId, persistNotifications, toast, t, locale]);
+  }, [scope, storeId, persistNotifications, toast, t, locale, raiseBackgroundAlert]);
 
+  /**
+   * Polling continues while the tab is *hidden* (a worker ticker keeps the
+   * cadence close to POLL_MS so background tabs still alert), but it stops
+   * when the tab is fully closed. Closed-tab alerts are the service worker's
+   * job via Web Push — see `enablePush` above.
+   */
   useEffect(() => {
     if (!scope) return;
     void poll();
-    const interval = window.setInterval(() => void poll(), POLL_MS);
-    return () => window.clearInterval(interval);
+    const ticker = startBackgroundTicker(() => void poll(), POLL_MS);
+    return () => ticker.stop();
   }, [scope, poll]);
 
   const markRead = useCallback(
@@ -219,7 +274,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       // Ignore storage failures.
     }
     if (enabled) {
-      unlockAlertAudio();
+      // Called from a user gesture, so unlocking/keeping audio alive here is
+      // allowed. A short chirp confirms the sound works.
+      keepAlertAudioAlive();
       playReadySound();
     }
   }, []);
@@ -233,7 +290,13 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       markRead,
       markAllRead,
     }),
-    [notifications, soundEnabled, setSoundEnabled, markRead, markAllRead],
+    [
+      notifications,
+      soundEnabled,
+      setSoundEnabled,
+      markRead,
+      markAllRead,
+    ],
   );
 
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>;

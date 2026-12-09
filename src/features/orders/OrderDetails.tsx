@@ -12,6 +12,7 @@ import {
   Play,
   Printer,
   Receipt,
+  ShieldCheck,
   Timer,
   TriangleAlert,
   User,
@@ -108,7 +109,12 @@ export function OrderDetailsPanel({
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [instaPayConfirmOpen, setInstaPayConfirmOpen] = useState(false);
   const [paymentMethodChoiceOpen, setPaymentMethodChoiceOpen] = useState(false);
-  const [pendingConfirmDriver, setPendingConfirmDriver] = useState<DeliveryDriverData | undefined>();
+  /**
+   * Driver chosen while the order is Pending. The Owner rule is that a driver
+   * is picked after the order is prepared (Ready), so this only ever holds a
+   * pre-selection the cashier made and is deliberately **not** sent with the
+   * acceptance request.
+   */
   const [selectedStatus, setSelectedStatus] = useState<OrderStatus>(order.status);
 
   const [orderTable, setOrderTable] = useState<TableData | null>(null);
@@ -124,15 +130,10 @@ export function OrderDetailsPanel({
 
   const orderId = order.id;
   const orderStatus = order.status;
+  // Driver selection happens only once the order is prepared (Ready = 3):
+  // Pending/Confirmed/Preparing are rejected by the domain rule.
   const assignable = canAssignDeliveryDriver(order.status, order.orderType) && !order.deliveryDriverId;
-  // Verified backend rule: a delivery order cannot be accepted
-  // (Pending -> Confirmed) without a deliveryDriverId in the same request,
-  // so the driver picker is already required while the order is Pending.
-  const awaitingConfirmDriver =
-    order.orderType === 'delivery' && order.status === 'pending' && !order.deliveryDriverId;
-  const showDriverPicker = Boolean(
-    (assignable && onAssignDriver) || (awaitingConfirmDriver && onUpdateStatus),
-  );
+  const showDriverPicker = Boolean(assignable && (onAssignDriver || onUpdateStatus));
 
   useEffect(() => {
     setSelectedStatus(orderStatus);
@@ -208,23 +209,21 @@ export function OrderDetailsPanel({
   const canUpdate = canUpdateOrderStatus(order.status);
   const steps = timelineSteps(order);
   const currentStepIndex = steps.indexOf(order.status);
+  // Ready → On the way requires a driver first; that picker is shown above.
   const needsDriverBeforeDispatch =
     nextStatus === 'on_the_way' && !order.deliveryDriverId;
-  const needsDriverForConfirm = awaitingConfirmDriver && nextStatus === 'confirmed';
   const selectedDriver = drivers?.find((driver) => driver.id === selectedDriverId) ?? null;
   const paymentKind = orderPaymentKind(order.paymentMethod);
-  const requestStatusUpdate = (status: OrderStatus, driver?: DeliveryDriverData) => {
+  const requestStatusUpdate = (status: OrderStatus) => {
     if (status === 'confirmed' && paymentKind === 'instaPay') {
-      setPendingConfirmDriver(driver);
       setInstaPayConfirmOpen(true);
       return;
     }
     if (status === 'confirmed' && paymentKind === 'unknown') {
-      setPendingConfirmDriver(driver);
       setPaymentMethodChoiceOpen(true);
       return;
     }
-    void onUpdateStatus?.(order.id, status, driver);
+    void onUpdateStatus?.(order.id, status);
   };
 
   return (
@@ -262,13 +261,9 @@ export function OrderDetailsPanel({
           <Button
             size="sm"
             loading={updating}
-            disabled={needsDriverBeforeDispatch || needsDriverForConfirm}
+            disabled={needsDriverBeforeDispatch}
             title={
-              needsDriverForConfirm
-                ? t('orders.driverBeforeConfirm')
-                : needsDriverBeforeDispatch
-                  ? t('orders.driverBeforeDispatch')
-                  : undefined
+              needsDriverBeforeDispatch ? t('orders.driverBeforeDispatch') : undefined
             }
             icon={<Check size={14} strokeWidth={2} aria-hidden="true" />}
             onClick={() => requestStatusUpdate(nextStatus)}
@@ -325,10 +320,7 @@ export function OrderDetailsPanel({
 
       <Dialog
         open={paymentMethodChoiceOpen}
-        onClose={() => {
-          setPaymentMethodChoiceOpen(false);
-          setPendingConfirmDriver(undefined);
-        }}
+        onClose={() => setPaymentMethodChoiceOpen(false)}
         title={t('orders.paymentUnknownTitle')}
         description={t('orders.paymentUnknownBody')}
         closeLabel={t('common.cancel')}
@@ -340,8 +332,7 @@ export function OrderDetailsPanel({
               loading={updating}
               onClick={() => {
                 setPaymentMethodChoiceOpen(false);
-                void onUpdateStatus?.(order.id, 'confirmed', pendingConfirmDriver);
-                setPendingConfirmDriver(undefined);
+                void onUpdateStatus?.(order.id, 'confirmed');
               }}
             >
               {t('orders.paymentCash')}
@@ -373,7 +364,6 @@ export function OrderDetailsPanel({
               size="sm"
               onClick={() => {
                 setInstaPayConfirmOpen(false);
-                setPendingConfirmDriver(undefined);
                 setConfirmCancelOpen(true);
               }}
             >
@@ -384,8 +374,7 @@ export function OrderDetailsPanel({
               loading={updating}
               onClick={() => {
                 setInstaPayConfirmOpen(false);
-                void onUpdateStatus?.(order.id, 'confirmed', pendingConfirmDriver);
-                setPendingConfirmDriver(undefined);
+                void onUpdateStatus?.(order.id, 'confirmed');
               }}
             >
               {t('orders.instaPayPaid')}
@@ -419,6 +408,14 @@ export function OrderDetailsPanel({
           <StatusBadge meta={orderStatusMeta[order.status]} />
         </div>
       </div>
+
+      {!order.deliveryDriver &&
+        order.orderType === 'delivery' &&
+        (order.status === 'pending' ||
+          order.status === 'confirmed' ||
+          order.status === 'preparing') && (
+          <p className={styles.driverNote}>{t('orders.driverAtReadyNote')}</p>
+        )}
 
       {order.deliveryDriver && (
         <section className={styles.section}>
@@ -458,9 +455,7 @@ export function OrderDetailsPanel({
       {showDriverPicker && (
         <section className={styles.section}>
           <h3 className={styles.sectionTitle}>{t('orders.driverAssignTitle')}</h3>
-          <p className={styles.driverNote}>
-            {awaitingConfirmDriver ? t('orders.driverRequiredOnAccept') : t('orders.driverAssignNote')}
-          </p>
+          <p className={styles.driverNote}>{t('orders.driverAssignNote')}</p>
           {driversError ? (
             <p className={styles.driverError} role="alert">
               {t('orders.driverLoadError')}
@@ -520,15 +515,16 @@ export function OrderDetailsPanel({
                 icon={<Bike size={15} strokeWidth={1.9} aria-hidden="true" />}
                 onClick={() => {
                   if (!selectedDriver) return;
-                  if (awaitingConfirmDriver && onUpdateStatus) {
-                    // Accept + assign atomically: { status: 1, deliveryDriverId }.
-                    requestStatusUpdate('confirmed', selectedDriver);
-                  } else if (onAssignDriver) {
+                  if (onAssignDriver) {
                     void onAssignDriver(order.id, selectedDriver);
+                  } else if (onUpdateStatus) {
+                    // Fallback surface without an assign handler: re-send the
+                    // current Ready status together with the chosen driver.
+                    void onUpdateStatus(order.id, 'ready', selectedDriver);
                   }
                 }}
               >
-                {awaitingConfirmDriver ? t('orders.confirmWithDriver') : t('orders.driverAssign')}
+                {t('orders.driverAssign')}
               </Button>
             </>
           )}
@@ -698,6 +694,12 @@ export function OrderDetailsPanel({
             <bdi>{t('orders.unavailable')}</bdi>
           )}
         </p>
+        {order.customerPhone && (
+          <p className={styles.phoneVerificationNote}>
+            <ShieldCheck size={12} strokeWidth={1.8} aria-hidden="true" />
+            <span>{t('orders.phoneVerificationNote')}</span>
+          </p>
+        )}
         <p>
           {t('orders.deliveryAddress')} ·{' '}
           {order.address || t('orders.addressUnavailableNote')}
@@ -962,10 +964,8 @@ export function OrderDetailsPanel({
               loading={updating}
               disabled={
                 selectedStatus === order.status ||
-                (selectedStatus === 'on_the_way' && !order.deliveryDriverId) ||
-                (selectedStatus === 'confirmed' &&
-                  order.orderType === 'delivery' &&
-                  !order.deliveryDriverId)
+                // A driver is only picked at Ready, so dispatch still needs one.
+                (selectedStatus === 'on_the_way' && !order.deliveryDriverId)
               }
               onClick={() => requestStatusUpdate(selectedStatus)}
             >

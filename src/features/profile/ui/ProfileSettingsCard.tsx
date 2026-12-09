@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   AlertTriangle,
   Info,
@@ -6,6 +7,8 @@ import {
   Phone,
   RefreshCw,
   Shield,
+  ShieldCheck,
+  ShieldQuestion,
   User,
 } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
@@ -13,6 +16,9 @@ import { SectionCard } from '../../../components/ui/Panel';
 import { Avatar, Badge } from '../../../components/ui/Primitives';
 import { useI18n } from '../../../i18n/context';
 import { useProfile } from '../session/context';
+import { useToast } from '../../../components/feedback/ToastContext';
+import { confirmUserPhoneNumber } from '../../account/api/account.api';
+import { ApiError } from '../../../lib/api/errors';
 import styles from './ProfileSettingsCard.module.css';
 
 /**
@@ -22,7 +28,28 @@ import styles from './ProfileSettingsCard.module.css';
  */
 export function ProfileSettingsCard() {
   const { t } = useI18n();
+  const { toast } = useToast();
   const { profile, status, reload } = useProfile();
+  const [confirmingPhone, setConfirmingPhone] = useState(false);
+
+  const confirmPhone = async () => {
+    if (!profile || profile.phoneNumber.trim() === '') return;
+    setConfirmingPhone(true);
+    try {
+      await confirmUserPhoneNumber(profile.id);
+      toast(t('profile.phoneConfirmedToast'), 'success');
+      await reload();
+    } catch (error) {
+      if (error instanceof ApiError && error.kind === 'business') {
+        toast(t('profile.phoneAlreadyConfirmedToast'), 'info');
+        await reload();
+      } else {
+        toast(t('profile.confirmPhoneError'), 'error');
+      }
+    } finally {
+      setConfirmingPhone(false);
+    }
+  };
 
   if (status === 'loading' || status === 'idle') {
     return (
@@ -142,6 +169,31 @@ export function ProfileSettingsCard() {
             <dd className={styles.detailValue} dir="ltr">
               {profile.phoneNumber.trim() || t('profile.notProvided')}
             </dd>
+            {profile.phoneNumber.trim() !== '' && (
+              <div className={styles.phoneState}>
+                {profile.phoneConfirmed === true ? (
+                  <Badge tone="success" dot>
+                    <ShieldCheck size={12} strokeWidth={1.9} aria-hidden="true" />{' '}
+                    {t('profile.phoneConfirmed')}
+                  </Badge>
+                ) : (
+                  <>
+                    <Badge tone="warning" dot>
+                      <ShieldQuestion size={12} strokeWidth={1.9} aria-hidden="true" />{' '}
+                      {t('profile.phonePending')}
+                    </Badge>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      loading={confirmingPhone}
+                      onClick={() => void confirmPhone()}
+                    >
+                      {t('profile.confirmPhone')}
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -172,6 +224,12 @@ export function ProfileSettingsCard() {
         <Info size={13} strokeWidth={1.8} aria-hidden="true" />
         <span>{t('profile.readOnlyNote')}</span>
       </p>
+      {profile.phoneNumber.trim() !== '' && profile.phoneConfirmed !== true && (
+        <p className={styles.readOnlyNote}>
+          <Info size={13} strokeWidth={1.8} aria-hidden="true" />
+          <span>{t('profile.phoneVerifyHint')}</span>
+        </p>
+      )}
     </SectionCard>
   );
 }

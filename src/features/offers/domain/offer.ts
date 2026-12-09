@@ -8,6 +8,8 @@
 export interface OfferData {
   id: string;
   storeId: string;
+  /** Customer-entered promo code (`SaveOfferRequest.code`), when set. */
+  code: string | null;
   titleAr: string | null;
   titleEn: string | null;
   startDate: string | null;

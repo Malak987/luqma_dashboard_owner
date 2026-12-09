@@ -201,13 +201,29 @@ export function adaptMockOrderStatus(value: string): OrderStatus {
 }
 
 /**
- * A delivery driver may only be assigned while a delivery order is Ready
- * (OrderStatus 3). The assignment reuses PUT /api/Order/UpdateStatus/{id}
- * with the current status plus `deliveryDriverId`, so assigning a driver
- * never moves or loses the order status.
+ * Owner product rule: a driver is chosen **after the order is prepared**
+ * (Ready, OrderStatus 3) — never while it is Pending (0), Confirmed (1), or
+ * Preparing (2), and never once it is already moving.
+ *
+ * The assignment reuses PUT /api/Order/UpdateStatus/{id} with the current
+ * Ready status plus `deliveryDriverId`, so assigning a driver never moves or
+ * loses the order status.
  */
 export function canAssignDeliveryDriver(status: OrderStatus, type: OrderType): boolean {
   return type === 'delivery' && status === 'ready';
+}
+
+/**
+ * True while a delivery order still needs a driver picked, i.e. it has
+ * reached the "prepared" step and none is assigned yet. The Owner cannot
+ * dispatch it until a driver is chosen.
+ */
+export function needsDeliveryDriver(
+  status: OrderStatus,
+  type: OrderType,
+  hasDriver: boolean,
+): boolean {
+  return canAssignDeliveryDriver(status, type) && !hasDriver;
 }
 
 /**

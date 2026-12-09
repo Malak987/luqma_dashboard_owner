@@ -10,11 +10,19 @@ import { Input } from '../../../components/ui/Field';
 import { EmptyState, PageHeader } from '../../../components/ui/Panel';
 import { Switch } from '../../../components/ui/Primitives';
 import { useStore } from '../../store/session/context';
-import { createOffer, deleteOffer, getOffers, updateOffer, type OfferSaveInput } from '../api/offer.api';
+import {
+  createOffer,
+  deleteOffer,
+  getOfferById,
+  getOffers,
+  updateOffer,
+  type OfferSaveInput,
+} from '../api/offer.api';
 import { offerTitle, offerWindowStatus, type OfferData } from '../domain/offer';
 import styles from './OffersPage.module.css';
 
 const EMPTY_FORM = {
+  code: '',
   titleAr: '',
   titleEn: '',
   discountPercentage: '10',
@@ -86,6 +94,7 @@ export default function OffersPage() {
   const openEdit = (offer: OfferData) => {
     setEditing(offer);
     setForm({
+      code: offer.code ?? '',
       titleAr: offer.titleAr ?? '',
       titleEn: offer.titleEn ?? '',
       discountPercentage: String(offer.discountPercentage),
@@ -99,6 +108,7 @@ export default function OffersPage() {
   };
 
   const buildInput = (): OfferSaveInput => ({
+    code: form.code.trim() === '' ? null : form.code.trim().toUpperCase(),
     titleAr: form.titleAr.trim(),
     titleEn: form.titleEn.trim() || form.titleAr.trim(),
     startDate: toIso(form.startDate),
@@ -120,12 +130,16 @@ export default function OffersPage() {
       if (editing) {
         await updateOffer(scope, editing.id, buildInput());
         toast(t('offers.updated'), 'success');
+        setDialogOpen(false);
+        await readBack(editing.id);
+        await load(true);
       } else {
-        await createOffer(scope, buildInput());
+        const createdId = await createOffer(scope, buildInput());
         toast(t('offers.created'), 'success');
+        setDialogOpen(false);
+        await load();
+        if (createdId) await readBack(createdId);
       }
-      setDialogOpen(false);
-      await load();
     } catch {
       toast(t('offers.actionError'), 'error');
     } finally {
@@ -138,6 +152,7 @@ export default function OffersPage() {
     setBusyId(offer.id);
     try {
       await updateOffer(scope, offer.id, {
+        code: offer.code,
         titleAr: offer.titleAr ?? '',
         titleEn: offer.titleEn ?? offer.titleAr ?? '',
         startDate: offer.startDate ?? new Date().toISOString(),
@@ -147,11 +162,27 @@ export default function OffersPage() {
         maxUsage: offer.maxUsage ?? 100000,
         isActive: !offer.isActive,
       });
-      await load();
+      await readBack(offer.id);
+      await load(true);
     } catch {
       toast(t('offers.actionError'), 'error');
     } finally {
       setBusyId(null);
+    }
+  };
+
+  /**
+   * Re-reads a single offer from `GET /api/Offer/GetById/{id}` after a
+   * mutation so usage counters and the server's running verdict replace the
+   * local copy immediately; the list refresh follows in the background.
+   */
+  const readBack = async (id: string) => {
+    if (!scope) return;
+    try {
+      const fresh = await getOfferById(scope, id);
+      setOffers((current) => current.map((offer) => (offer.id === fresh.id ? fresh : offer)));
+    } catch {
+      // Non-fatal: the list refresh below is the fallback.
     }
   };
 
@@ -227,6 +258,9 @@ export default function OffersPage() {
                 </div>
                 <div className={styles.cardPills}>
                   {windowPill(offer)}
+                  {offer.code && (
+                    <span className={`${styles.pill} ${styles.pillCode} force-ltr`}>{offer.code}</span>
+                  )}
                   {offer.isFreeDelivery && (
                     <span className={`${styles.pill} ${styles.pillWarning}`}>
                       <Truck size={12} strokeWidth={1.9} aria-hidden="true" /> {t('offers.freeDelivery')}
@@ -292,6 +326,13 @@ export default function OffersPage() {
             <span className={styles.formSectionTitle}>{t('offers.stepTitle')}</span>
           </div>
           <div className={styles.formGrid}>
+            <Input
+              label={t('offers.code')}
+              hint={t('offers.codeHint')}
+              dir="ltr"
+              value={form.code}
+              onChange={(e) => setForm({ ...form, code: e.target.value })}
+            />
             <Input label={t('offers.titleAr')} value={form.titleAr} onChange={(e) => setForm({ ...form, titleAr: e.target.value })} />
             <Input label={t('offers.titleEn')} value={form.titleEn} onChange={(e) => setForm({ ...form, titleEn: e.target.value })} />
           </div>

@@ -198,6 +198,12 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
                 </div>
               </header>
 
+              <p className={styles.backgroundHint}>
+                {soundEnabled
+                  ? t('notifications.backgroundSoundOn')
+                  : t('notifications.backgroundSoundOff')}
+              </p>
+
               {notifications.length === 0 ? (
                 <p className={styles.empty}>{t('topbar.noNotifications')}</p>
               ) : (

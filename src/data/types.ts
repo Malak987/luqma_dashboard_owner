@@ -7,7 +7,6 @@ export type OrderStatus = 'pending' | 'preparing' | 'on_the_way' | 'delivered' |
 export type PaymentMethod = 'card' | 'cash' | 'wallet';
 export type RestaurantStatus = 'active' | 'pending' | 'paused';
 export type ProductStatus = 'available' | 'low_stock' | 'unavailable';
-export type CustomerSegment = 'vip' | 'new' | 'regular' | 'at_risk';
 export type ActivityType = 'order' | 'customer' | 'restaurant' | 'payout' | 'alert';
 export type NotificationType = 'order' | 'stock' | 'customer' | 'system';
 
@@ -47,17 +46,6 @@ export interface Restaurant {
   tone: 0 | 1 | 2 | 3;
 }
 
-export interface Customer {
-  id: string;
-  name: Localized;
-  email: string;
-  phone: string;
-  orders: number;
-  spend: number;
-  lastOrderMinutes: number;
-  segment: CustomerSegment;
-  tone: 0 | 1 | 2 | 3;
-}
 
 export interface Category {
   id: string;

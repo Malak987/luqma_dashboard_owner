@@ -47,6 +47,45 @@
   white-space: nowrap;
 }
 
+.privacyNote {
+  margin-block: 0 12px;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.cellText {
+  color: var(--body);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.address {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mutedAction {
+  color: var(--inactive);
+  font-size: 9.5px;
+}
+
+.mobileAddress {
+  margin: 0;
+  color: var(--body);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
 .phone {
   color: var(--muted);
   font-size: 10.5px;

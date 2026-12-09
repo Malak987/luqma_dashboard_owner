@@ -8,6 +8,7 @@ import {
   Star,
   Tags,
   TicketPercent,
+  Users,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ export const navigation: NavGroup[] = [
     titleKey: 'nav.section.operations',
     items: [
       { to: '/orders', labelKey: 'orders.title', icon: ShoppingBag },
+      { to: '/customers', labelKey: 'nav.customers', icon: Users },
       { to: '/ratings', labelKey: 'nav.ratings', icon: Star },
       { to: '/commission', labelKey: 'nav.commission', icon: Wallet },
       { to: '/advertisements', labelKey: 'nav.ads', icon: Megaphone },

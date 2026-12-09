@@ -178,6 +178,7 @@ function renderWithProviders(
       address: 'Sohag',
       role: 'Owner',
       emailConfirmed: true,
+      phoneConfirmed: null,
       isArchived: false,
       createAt: '2026-11-11T00:00:00Z',
       updateAt: '2026-11-11T00:00:00Z',
