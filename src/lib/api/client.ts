@@ -1,5 +1,5 @@
 import { API_BASE_URL, API_TIMEOUT_MS } from './config';
-import { ApiError } from './errors';
+import { ApiError, extractServerMessage } from './errors';
 
 type TokenProvider = () => string | null;
 type UnauthorizedHandler = () => void;
@@ -145,7 +145,15 @@ export async function apiRequest<T>(
     }
 
     if (!response.ok) {
-      throw new ApiError('http', 'The API returned an error.', response.status);
+      // Keep the API's own rejection reason (e.g. "يجب اختيار سائق التوصيل")
+      // so the dashboard can tell the Owner exactly why the action failed
+      // instead of a generic "try again". The body is read defensively and
+      // never logged.
+      const serverMessage = await response
+        .text()
+        .then((text) => (text.trim() ? extractServerMessage(JSON.parse(text)) : null))
+        .catch(() => null);
+      throw new ApiError('http', 'The API returned an error.', response.status, serverMessage ?? undefined);
     }
 
     let text: string;

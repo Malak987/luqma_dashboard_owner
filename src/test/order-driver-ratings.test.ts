@@ -5,7 +5,8 @@ import {
 } from '../features/orders/api/order.api';
 import { OrdersCubit } from '../features/orders/cubit/ordersCubit';
 import type { Order } from '../features/orders/domain/order';
-import { canAssignDeliveryDriver } from '../features/orders/domain/orderStatus';
+import { canAssignDeliveryDriver, updateFailureMessage } from '../features/orders/domain/orderStatus';
+import { ApiError } from '../lib/api/errors';
 import type { DeliveryDriverData } from '../features/deliveryDrivers/api/deliveryDriver.types';
 import { createVerifiedOwnerStoreScope } from '../features/store/domain/ownership';
 import {
@@ -329,4 +330,81 @@ it('parses a nested address object and its coordinates from an order payload', (
   expect(order.address).toBe('Home, Building 4, Floor 2, Girga, Sohag');
   expect(order.latitude).toBe(26.33);
   expect(order.longitude).toBe(31.89);
+});
+
+it('updates an order that is only open from trackedOrders (page/filter changed)', async () => {
+  // The Owner opens an order, then the list moves on (another page or filter):
+  // the order only survives in `trackedOrders`. The action must still reach
+  // the API instead of silently doing nothing.
+  const pending: Order = { ...readyOrder, status: 'pending', deliveryDriverId: undefined, deliveryDriver: undefined };
+  const other: Order = { ...readyOrder, id: '55ef08ba-0a33-485c-8c37-2bf190c6ad05', status: 'ready' };
+  const getOrders = vi.fn()
+    .mockResolvedValueOnce(pageOf([pending, other]))
+    .mockResolvedValue(pageOf([other]));
+  const updateOrderStatus = vi.fn().mockResolvedValue({ ...pending, status: 'confirmed' });
+  const cubit = new OrdersCubit({ getOrders, updateOrderStatus });
+  cubit.setScope(scope);
+  await vi.waitFor(() => expect(cubit.getState().status).toBe('success'));
+  cubit.trackOrders([pending]);
+
+  // A reload that no longer contains the opened order.
+  await cubit.refresh();
+  expect(cubit.getState().orders.some((order) => order.id === pending.id)).toBe(false);
+  expect(cubit.getState().trackedOrders[pending.id]?.status).toBe('pending');
+
+  expect(await cubit.updateStatus(pending.id, 'confirmed')).toBe(true);
+  expect(updateOrderStatus).toHaveBeenCalledWith(scope, pending.id, 'confirmed', undefined, undefined);
+  cubit.clearScope();
+});
+
+it('reports a stale status instead of failing silently', async () => {
+  const pending: Order = { ...readyOrder, status: 'pending' };
+  const updateOrderStatus = vi.fn();
+  const cubit = new OrdersCubit({
+    getOrders: vi.fn().mockResolvedValue(pageOf([pending])),
+    updateOrderStatus,
+  });
+  cubit.setScope(scope);
+  await vi.waitFor(() => expect(cubit.getState().status).toBe('success'));
+
+  // Jumping Pending → Ready is not a legal one-step move.
+  expect(await cubit.updateStatus(pending.id, 'ready')).toBe(false);
+  expect(updateOrderStatus).not.toHaveBeenCalled();
+  expect((cubit.getState().updateError as ApiError).kind).toBe('order-stale');
+  cubit.clearScope();
+});
+
+it('keeps the requested status when the API echoes an older one', async () => {
+  const pending: Order = { ...readyOrder, status: 'pending' };
+  const cubit = new OrdersCubit({
+    getOrders: vi.fn().mockResolvedValue(pageOf([pending])),
+    // A 200 that still reports Pending must not undo the Owner's action.
+    updateOrderStatus: vi.fn().mockResolvedValue({ ...pending, status: 'pending' }),
+  });
+  cubit.setScope(scope);
+  await vi.waitFor(() => expect(cubit.getState().status).toBe('success'));
+  expect(await cubit.updateStatus(pending.id, 'confirmed')).toBe(true);
+  cubit.clearScope();
+});
+
+it('shows the API rejection reason next to the localized failure message', () => {
+  const translate = (key: string) => {
+    const table: Record<string, string> = {
+      'orders.updateError': 'تعذّر تحديث حالة الطلب.',
+      'orders.driverAssignError': 'تعذّر إسناد السائق.',
+      'orders.serverUnavailable': 'الخدمة متوقفة.',
+      'orders.serverReason': 'سبب الرفض من الخادم:',
+    };
+    return table[key] ?? key;
+  };
+  const rejected = new ApiError('http', 'boom', 400, 'يجب اختيار سائق التوصيل عند قبول طلب التوصيل');
+  expect(updateFailureMessage(rejected, 'orders.updateError', translate)).toBe(
+    'تعذّر تحديث حالة الطلب. سبب الرفض من الخادم: يجب اختيار سائق التوصيل عند قبول طلب التوصيل',
+  );
+  expect(updateFailureMessage(new Error('offline'), 'orders.updateError', translate)).toBe(
+    'تعذّر تحديث حالة الطلب.',
+  );
+  expect(updateFailureMessage(new ApiError('http', 'boom', 500), 'orders.updateError', translate)).toBe(
+    'الخدمة متوقفة.',
+  );
 });

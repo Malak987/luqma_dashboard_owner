@@ -15,7 +15,7 @@ import { SearchBox } from '../../components/ui/SearchBox';
 import { useStore } from '../store/session/context';
 import { getAllOrders } from '../orders/api/order.api';
 import { confirmUserPhoneNumber, getUserLookups } from '../account/api/account.api';
-import { orderPaymentKind } from '../orders/domain/order';
+import { ORDER_PAYMENT_LABEL_KEY, orderPaymentKind } from '../orders/domain/order';
 import {
   buildOrderCustomers,
   canConfirmPhone,
@@ -200,15 +200,7 @@ function CustomersContent() {
   };
 
   const paymentLabel = (customer: OrderCustomer) =>
-    t(
-      ({
-        instaPay: 'orders.paymentInstaPay',
-        cash: 'orders.paymentCash',
-        wallet: 'orders.paymentWallet',
-        unknown: 'orders.paymentUnknown',
-        other: 'orders.paymentOther',
-      } as const)[orderPaymentKind(customer.paymentMethod)],
-    );
+    t(ORDER_PAYMENT_LABEL_KEY[orderPaymentKind(customer.paymentMethod)]);
 
   const columns: Column<OrderCustomer>[] = [
     {

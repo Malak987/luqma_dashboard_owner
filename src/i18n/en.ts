@@ -316,8 +316,11 @@ export const en = {
   'orders.applyStatus': 'Apply',
   'orders.updateSuccess': 'Order status updated.',
   'orders.updateError': 'Could not update the order status. Try again.',
+  'orders.updateStaleStatus':
+    'This order was already changed elsewhere (another device or staff member). Refresh and check the real status before retrying.',
   'orders.serverUnavailable':
     'The order-update service is currently down on the server, and the order status was not changed. Try again later, or contact Luqma support if it persists.',
+  'orders.serverReason': 'Server reason:',
   'orders.advanceTo': 'Advance to {status}',
   'orders.allRestaurants': 'All restaurants',
   'orders.allPayments': 'All payments',

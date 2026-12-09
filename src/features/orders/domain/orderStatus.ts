@@ -240,6 +240,24 @@ export function updateFailureToastKey(
     : fallback;
 }
 
+/**
+ * Final toast text for a failed order action: the API's own rejection reason
+ * when it gave one ("يجب اختيار سائق…", "لا يمكن الرجوع للحالة السابقة"…),
+ * prefixed to the localized explanation, so the Owner learns what to fix.
+ */
+export function updateFailureMessage(
+  error: unknown,
+  fallback: 'orders.updateError' | 'orders.driverAssignError',
+  translate: (key: 'orders.serverUnavailable' | 'orders.updateError' | 'orders.driverAssignError' | 'orders.serverReason') => string,
+): string {
+  const base = translate(updateFailureToastKey(error, fallback));
+  const serverMessage = error instanceof ApiError ? error.serverMessage : undefined;
+  if (!serverMessage) return base;
+  // The API's rejection text is often Arabic while the UI may be in English;
+  // the label keeps both readable in either direction.
+  return `${base} ${translate('orders.serverReason')} ${serverMessage}`.trim();
+}
+
 export function allowedOwnerStatuses(status: OrderStatus, type: OrderType): OrderStatus[] {
   if (isTerminalOrderStatus(status)) return [];
   const allowed: OrderStatus[] = [];

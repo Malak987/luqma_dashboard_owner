@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { mapOrder } from '../features/orders/api/order.api';
-import { orderPaymentKind } from '../features/orders/domain/order';
+import { ORDER_PAYMENT_LABEL_KEY, orderPaymentKind } from '../features/orders/domain/order';
 import { OrderReceipt } from '../features/orders/OrderInvoice';
 import { I18nContext } from '../i18n/context';
 import { en } from '../i18n/en';
@@ -58,6 +58,37 @@ it('normalizes payment method variants and treats missing methods as unknown', (
   expect(orderPaymentKind('cash_on_delivery')).toBe('cash');
   expect(orderPaymentKind('wallet')).toBe('wallet');
   expect(orderPaymentKind(null)).toBe('unknown');
+  // The API sometimes sends the numeric PaymentMethod enum instead of a name:
+  // 0 = cash, 1 = InstaPay. It must never reach the invoice as a bare number.
+  expect(orderPaymentKind(0)).toBe('cash');
+  expect(orderPaymentKind(1)).toBe('instaPay');
+  expect(orderPaymentKind('0')).toBe('cash');
+  expect(orderPaymentKind('1')).toBe('instaPay');
+});
+
+it('prints the payment method name on the invoice, never the raw enum number', () => {
+  const render = (paymentMethod: string | number | null) => renderToStaticMarkup(
+    <I18nContext.Provider value={{
+      locale: 'en', dir: 'ltr', t: (key) => en[key],
+      setLocale: () => undefined, toggleLocale: () => undefined,
+    }}>
+      <OrderReceipt order={{ ...mapOrder(dto), paymentMethod: String(paymentMethod) }} />
+    </I18nContext.Provider>,
+  );
+  // dto has no paymentMethod → the invoice says it is not specified.
+  expect(renderToStaticMarkup(
+    <I18nContext.Provider value={{
+      locale: 'en', dir: 'ltr', t: (key) => en[key],
+      setLocale: () => undefined, toggleLocale: () => undefined,
+    }}>
+      <OrderReceipt order={mapOrder(dto)} />
+    </I18nContext.Provider>,
+  )).toContain(en[ORDER_PAYMENT_LABEL_KEY.unknown]);
+  expect(render('1')).toContain(en[ORDER_PAYMENT_LABEL_KEY.instaPay]);
+  expect(render('1')).not.toMatch(/طريقة الدفع · 1|Payment method · 1/);
+  expect(render('0')).toContain(en[ORDER_PAYMENT_LABEL_KEY.cash]);
+  expect(render('0')).not.toMatch(/Payment method · 0/);
+  expect(render('cash')).toContain(en[ORDER_PAYMENT_LABEL_KEY.cash]);
 });
 
 it('maps InstaPay payment details when the order response uses the nested contract', () => {

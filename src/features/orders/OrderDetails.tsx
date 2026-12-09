@@ -39,7 +39,14 @@ import { TableVisual } from '../tables/ui/TableVisual';
 import type { DeliveryDriverData } from '../deliveryDrivers/api/deliveryDriver.types';
 import { useStore } from '../store/session/context';
 import { useToast } from '../../components/feedback/ToastContext';
-import { orderLineName, orderPaymentKind, searchDisplayId, orderMinutesAgo, type Order } from './domain/order';
+import {
+  ORDER_PAYMENT_LABEL_KEY,
+  orderLineName,
+  orderPaymentKind,
+  searchDisplayId,
+  orderMinutesAgo,
+  type Order,
+} from './domain/order';
 import {
   ORDER_STATUS_FLOW,
   allowedOwnerStatuses,
@@ -705,7 +712,7 @@ export function OrderDetailsPanel({
           {order.address || t('orders.addressUnavailableNote')}
         </p>
         <p>
-          {t('orders.paymentMethod')} · {t(({ instaPay: 'orders.paymentInstaPay', cash: 'orders.paymentCash', wallet: 'orders.paymentWallet', unknown: 'orders.paymentUnknown', other: 'orders.paymentOther' } as const)[paymentKind])}
+          {t('orders.paymentMethod')} · {t(ORDER_PAYMENT_LABEL_KEY[paymentKind])}
         </p>
       </section>
       {order.commissionAmount != null && (
@@ -893,7 +900,7 @@ export function OrderDetailsPanel({
               <span>
                 <span className={styles.detailLabel}>{t('orders.paymentMethod')}</span>
                 <span className={styles.detailValue} dir="auto">
-                  {t(({ instaPay: 'orders.paymentInstaPay', cash: 'orders.paymentCash', wallet: 'orders.paymentWallet', unknown: 'orders.paymentUnknown', other: 'orders.paymentOther' } as const)[paymentKind])}
+                  {t(ORDER_PAYMENT_LABEL_KEY[paymentKind])}
                 </span>
               </span>
             </div>
