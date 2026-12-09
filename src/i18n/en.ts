@@ -27,9 +27,10 @@ export const en = {
   'orders.cancelledBanner': 'This order was cancelled.',
   'orders.driverTitle': 'Delivery driver',
   'orders.driverAssigned': 'Assigned driver',
+  'orders.driverAtReadyNote': 'No driver is picked yet — choose the delivery driver once the order is Ready (prepared).',
   'orders.driverAssignTitle': 'Assign a delivery driver',
   'orders.driverAssignNote':
-    'Only drivers registered for your restaurant are listed. Inactive drivers cannot be selected, and the backend confirms store ownership and driver availability when you assign.',
+    'A driver is chosen after the order is prepared (Ready). Only drivers registered for your restaurant are listed; inactive drivers cannot be selected, and the backend confirms store ownership and availability when you assign.',
   'orders.driverAssign': 'Assign driver',
   'orders.driverSelect': 'Select a delivery driver',
   'orders.driverLoading': 'Loading your restaurant drivers…',
@@ -40,10 +41,6 @@ export const en = {
   'orders.driverMotorcycle': 'Motorcycle',
   'orders.driverBeforeDispatch': 'Assign a delivery driver before moving this order to On the way.',
   'orders.driverAssignSuccess': 'Delivery driver assigned. The order is still Ready.',
-  'orders.driverRequiredOnAccept':
-    'Accepting a delivery order requires choosing one of your restaurant drivers first — the order is accepted and the driver assigned in one step.',
-  'orders.confirmWithDriver': 'Accept order with this driver',
-  'orders.driverBeforeConfirm': 'Choose a delivery driver below to accept this order.',
   'orders.today': "Today's orders",
   'orders.sequence': 'Order {count}',
   'orders.callCustomer': 'Call customer',

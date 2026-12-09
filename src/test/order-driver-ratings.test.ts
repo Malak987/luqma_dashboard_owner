@@ -249,29 +249,64 @@ it('maps store ratings defensively and never leaks another store rating', () => 
   ]);
 });
 
-it('confirms a delivery order atomically with the chosen driver (backend rule)', async () => {
+it('accepts a delivery order without a driver (driver is chosen at Ready only)', async () => {
   const pending: Order = { ...readyOrder, status: 'pending', deliveryDriverId: undefined, deliveryDriver: undefined };
-  const updateOrderStatus = vi.fn().mockResolvedValue({
-    ...pending,
-    status: 'confirmed',
-    deliveryDriverId: driverId,
-    deliveryDriver: {
-      id: driverId,
-      name: driver.name,
-      phoneNumber: driver.phoneNumber,
-      motorcycleNumber: driver.motorcycleNumber,
-    },
-  });
+  const updateOrderStatus = vi.fn().mockResolvedValue({ ...pending, status: 'confirmed' });
   const cubit = new OrdersCubit({
     getOrders: vi.fn().mockResolvedValue(pageOf([pending])),
     updateOrderStatus,
   });
   cubit.setScope(scope);
   await vi.waitFor(() => expect(cubit.getState().status).toBe('success'));
-  expect(await cubit.updateStatus(pending.id, 'confirmed', driver)).toBe(true);
-  expect(updateOrderStatus).toHaveBeenCalledWith(scope, pending.id, 'confirmed', undefined, driverId);
+
+  // No driver argument is passed at acceptance, and no driverId is sent.
+  expect(await cubit.updateStatus(pending.id, 'confirmed')).toBe(true);
+  expect(updateOrderStatus).toHaveBeenCalledWith(scope, pending.id, 'confirmed', undefined, undefined);
   expect(cubit.getState().orders[0].status).toBe('confirmed');
+  cubit.clearScope();
+});
+
+it('rejects attaching a driver before the order is Ready', async () => {
+  const driver = {
+    id: driverId,
+    storeId,
+    name: 'Driver',
+    phoneNumber: null,
+    motorcycleNumber: null,
+    isActive: true,
+  } as unknown as Parameters<OrdersCubit['updateStatus']>[2];
+  for (const status of ['pending', 'confirmed', 'preparing'] as const) {
+    const order: Order = { ...readyOrder, status, deliveryDriverId: undefined, deliveryDriver: undefined };
+    const updateOrderStatus = vi.fn();
+    const cubit = new OrdersCubit({
+      getOrders: vi.fn().mockResolvedValue(pageOf([order])),
+      updateOrderStatus,
+    });
+    cubit.setScope(scope);
+    await vi.waitFor(() => expect(cubit.getState().status).toBe('success'));
+    const next = status === 'pending' ? 'confirmed' : status === 'confirmed' ? 'preparing' : 'ready';
+    expect(await cubit.updateStatus(order.id, next, driver)).toBe(false);
+    expect(updateOrderStatus).not.toHaveBeenCalled();
+    cubit.clearScope();
+  }
+});
+
+it('assigns the driver only at Ready, and never twice', async () => {
+  const ready: Order = { ...readyOrder, status: 'ready', deliveryDriverId: undefined, deliveryDriver: undefined };
+  const assignDriver = vi.fn().mockResolvedValue({ ...ready, deliveryDriverId: driverId });
+  const cubit = new OrdersCubit({
+    getOrders: vi.fn().mockResolvedValue(pageOf([ready])),
+    updateOrderStatus: vi.fn(),
+    assignDriver,
+  });
+  cubit.setScope(scope);
+  await vi.waitFor(() => expect(cubit.getState().status).toBe('success'));
+  expect(await cubit.assignDriver(ready.id, driver)).toBe(true);
+  expect(assignDriver).toHaveBeenCalledWith(scope, ready.id, 'ready', driverId);
   expect(cubit.getState().orders[0].deliveryDriverId).toBe(driverId);
+  // The order keeps its Ready status, and a second driver is refused.
+  expect(cubit.getState().orders[0].status).toBe('ready');
+  expect(await cubit.assignDriver(ready.id, driver)).toBe(false);
   cubit.clearScope();
 });
 

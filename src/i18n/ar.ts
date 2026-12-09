@@ -29,9 +29,10 @@ export const ar: Dictionary = {
   'orders.cancelledBanner': 'هذا الطلب تم إلغاؤه.',
   'orders.driverTitle': 'سائق التوصيل',
   'orders.driverAssigned': 'السائق المُسند',
+  'orders.driverAtReadyNote': 'لسه مفيش سائق — اختار سائق التوصيل بعد ما الطلب يبقى «جاهز» (بعد التجهيز).',
   'orders.driverAssignTitle': 'إسناد سائق توصيل',
   'orders.driverAssignNote':
-    'تظهر هنا سائقو مطعمك المسجلون فقط. السائق غير المفعّل لا يمكن اختياره، والباك إند يؤكد ملكية السائق للمطعم وتوفره لحظة الإسناد.',
+    'اختيار السائق بيتم بعد تجهيز الطلب (جاهز). تظهر هنا سائقو مطعمك المسجلون فقط، والسائق غير المفعّل لا يمكن اختياره، والباك إند يؤكد ملكية السائق للمطعم وتوفره لحظة الإسناد.',
   'orders.driverAssign': 'إسناد السائق',
   'orders.driverSelect': 'اختر سائق التوصيل',
   'orders.driverLoading': 'جارٍ تحميل سائقي مطعمك…',
@@ -42,10 +43,6 @@ export const ar: Dictionary = {
   'orders.driverMotorcycle': 'الموتوسيكل',
   'orders.driverBeforeDispatch': 'أسند سائق توصيل أولًا قبل نقل الطلب إلى «في الطريق».',
   'orders.driverAssignSuccess': 'تم إسناد سائق التوصيل. الطلب ما زال جاهزًا.',
-  'orders.driverRequiredOnAccept':
-    'قبول طلب التوصيل بيشترط اختيار سائق من سائقي مطعمك الأول — القبول وإسناد السائق بيتموا في خطوة واحدة.',
-  'orders.confirmWithDriver': 'قبول الطلب مع السائق',
-  'orders.driverBeforeConfirm': 'اختار سائق التوصيل من تحت عشان تقبل الطلب.',
   'orders.today': 'طلبات اليوم',
   'orders.sequence': 'طلب رقم {count}',
   'orders.callCustomer': 'اتصال بالعميل',
