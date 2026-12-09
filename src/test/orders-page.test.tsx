@@ -34,6 +34,7 @@ const order: Order = {
   address: null,
   notes: null,
   paymentMethod: null,
+  paymentStatus: null,
 };
 
 const result = {

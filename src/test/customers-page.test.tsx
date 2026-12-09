@@ -32,6 +32,7 @@ const order = {
   address: 'Sohag, El Horeya st',
   notes: null,
   paymentMethod: 'cash',
+  paymentStatus: null,
 } as unknown as Order;
 
 function render(envelope: unknown) {

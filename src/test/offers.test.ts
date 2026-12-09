@@ -1,5 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createOffer, getOfferById, getOffers, mapOffer } from '../features/offers/api/offer.api';
+import {
+  createOffer,
+  getOfferById,
+  getOffers,
+  mapOffer,
+  serializeSaveOfferRequest,
+  serializeUpdateOfferRequest,
+} from '../features/offers/api/offer.api';
 import { offerWindowStatus } from '../features/offers/domain/offer';
 import { configureApiAuth, resetApiAuth } from '../lib/api/client';
 import { createVerifiedOwnerStoreScope } from '../features/store/domain/ownership';
@@ -162,5 +169,77 @@ it('sends the promo code and reads an offer back from GetById, rejecting a forei
   );
   await expect(getOfferById(scope, offerId)).rejects.toMatchObject({
     kind: 'ownership-unverified',
+  });
+});
+
+const input = {
+  code: ' luqma20 ',
+  titleAr: 'خصم 20%',
+  titleEn: '',
+  startDate: '2026-12-06T12:00:00.000Z',
+  endDate: '2026-12-12T12:00:00.000Z',
+  discountPercentage: 20,
+  isFreeDelivery: true,
+  maxUsage: 0,
+  isActive: true,
+};
+
+it('serializes SaveOfferRequest exactly as Swagger declares it (storeId from the scope only)', () => {
+  const body = serializeSaveOfferRequest(scope, input, true);
+  // additionalProperties: false → no extra keys are ever sent.
+  expect(Object.keys(body).sort()).toEqual([
+    'code', 'discountPercentage', 'endDate', 'isActive', 'isFreeDelivery',
+    'maxUsage', 'startDate', 'storeId', 'titleAr', 'titleEn',
+  ]);
+  expect(body.storeId).toBe(storeId);
+  expect(body.code).toBe('luqma20');
+  expect(body.endDate).toBe('2026-12-12T12:00:00.000Z');
+  // The form's empty English title falls back to the Arabic one.
+  expect(body.titleEn).toBe('خصم 20%');
+  // maxUsage 0 is rejected by the backend → clamped into 1..100000.
+  expect(body.maxUsage).toBe(1);
+  expect(serializeSaveOfferRequest(scope, { ...input, maxUsage: 500000 }, true).maxUsage).toBe(100000);
+});
+
+it('serializes UpdateOfferRequest without a storeId (nullable schema has no store field)', () => {
+  const body = serializeUpdateOfferRequest(input);
+  expect(body.storeId).toBeUndefined();
+  expect(body.titleAr).toBe('خصم 20%');
+});
+
+it('rejects an offer body the backend would refuse before sending it', () => {
+  expect(() => serializeUpdateOfferRequest({ ...input, titleAr: '  ' })).toThrow();
+  expect(() => serializeUpdateOfferRequest({ ...input, endDate: '2020-01-01T00:00:00.000Z' })).toThrow();
+  expect(() => serializeUpdateOfferRequest({ ...input, discountPercentage: 120 })).toThrow();
+});
+
+it('passes the Swagger GetAll filters (isActive / isRunning) and keeps the scope storeId', async () => {
+  configureApiAuth({ getToken: () => 'synthetic-test-token' });
+  const fetch = vi.fn(async () => new Response(
+    JSON.stringify({ isSucceeded: true, data: { items: [] } }),
+    { status: 200 },
+  ));
+  vi.stubGlobal('fetch', fetch);
+  await getOffers(scope, undefined, { isRunning: true, pageNumber: 2, pageSize: 25 });
+  const url = new URL((fetch.mock.calls[0] as unknown as [string])[0]);
+  expect(url.pathname).toBe('/api/Offer/GetAll');
+  expect(url.searchParams.get('storeId')).toBe(storeId);
+  expect(url.searchParams.get('isRunning')).toBe('true');
+  expect(url.searchParams.get('pageNumber')).toBe('2');
+  expect(url.searchParams.get('pageSize')).toBe('25');
+});
+
+it('shows the API rejection reason when Offer Update is refused', async () => {
+  configureApiAuth({ getToken: () => 'synthetic-test-token' });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(
+    JSON.stringify({
+      isSucceeded: false,
+      data: null,
+      message: 'عدد مرات استخدام العرض يجب أن يكون بين 1 و100000',
+    }),
+    { status: 200 },
+  )));
+  await expect(createOffer(scope, input)).rejects.toMatchObject({
+    serverMessage: 'عدد مرات استخدام العرض يجب أن يكون بين 1 و100000',
   });
 });

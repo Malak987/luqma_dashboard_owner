@@ -27,6 +27,7 @@ function order(partial: Partial<Order>): Order {
     address: null,
     notes: null,
     paymentMethod: null,
+  paymentStatus: null,
     commissionRate: 5,
     commissionAmount: 5,
     isCommissionCollected: false,

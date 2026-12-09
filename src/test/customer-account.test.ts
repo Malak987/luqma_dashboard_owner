@@ -48,6 +48,7 @@ function order(overrides: Partial<Order>): Order {
     address: null,
     notes: null,
     paymentMethod: null,
+  paymentStatus: null,
     ...overrides,
   } as Order;
 }

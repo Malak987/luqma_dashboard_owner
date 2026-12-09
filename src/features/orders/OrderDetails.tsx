@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Ban,
+  CheckCircle2,
+  CircleDashed,
   Bike,
   Check,
   Clock3,
@@ -41,6 +43,7 @@ import { useStore } from '../store/session/context';
 import { useToast } from '../../components/feedback/ToastContext';
 import {
   ORDER_PAYMENT_LABEL_KEY,
+  instaPayPaymentState,
   orderLineName,
   orderPaymentKind,
   searchDisplayId,
@@ -53,6 +56,7 @@ import {
   canAssignDeliveryDriver,
   canUpdateOrderStatus,
   getNextOrderStatus,
+  requiresDriverBeforeNextStatus,
   type OrderStatus,
 } from './domain/orderStatus';
 import { OrderInvoice, OrderReceipt } from './OrderInvoice';
@@ -216,11 +220,18 @@ export function OrderDetailsPanel({
   const canUpdate = canUpdateOrderStatus(order.status);
   const steps = timelineSteps(order);
   const currentStepIndex = steps.indexOf(order.status);
-  // Ready → On the way requires a driver first; that picker is shown above.
+  // Ready → On the way (3 → 4) is the only step that needs a driver; the
+  // backend rejects it without `deliveryDriverId`, so the advance button stays
+  // disabled and points the Owner at the driver board.
   const needsDriverBeforeDispatch =
-    nextStatus === 'on_the_way' && !order.deliveryDriverId;
+    nextStatus !== null &&
+    requiresDriverBeforeNextStatus(order.status, order.orderType, Boolean(order.deliveryDriverId));
   const selectedDriver = drivers?.find((driver) => driver.id === selectedDriverId) ?? null;
   const paymentKind = orderPaymentKind(order.paymentMethod);
+  // InstaPay needs an explicit paid / not-paid signal for the cashier, right
+  // next to the method name — the order payload is the only source of truth.
+  const isInstaPay = paymentKind === 'instaPay';
+  const instaPayState = instaPayPaymentState(order.paymentStatus);
   const requestStatusUpdate = (status: OrderStatus) => {
     if (status === 'confirmed' && paymentKind === 'instaPay') {
       setInstaPayConfirmOpen(true);
@@ -900,8 +911,35 @@ export function OrderDetailsPanel({
               <span>
                 <span className={styles.detailLabel}>{t('orders.paymentMethod')}</span>
                 <span className={styles.detailValue} dir="auto">
+                  {isInstaPay && instaPayState === 'paid' && (
+                    <CheckCircle2
+                      size={14}
+                      strokeWidth={2.4}
+                      aria-hidden="true"
+                      style={{ verticalAlign: '-2px', marginInlineEnd: 4, color: 'var(--success, #16a34a)' }}
+                    />
+                  )}
+                  {isInstaPay && instaPayState === 'unpaid' && (
+                    <CircleDashed
+                      size={14}
+                      strokeWidth={2.4}
+                      aria-hidden="true"
+                      style={{ verticalAlign: '-2px', marginInlineEnd: 4, color: 'var(--warning, #d97706)' }}
+                    />
+                  )}
                   {t(ORDER_PAYMENT_LABEL_KEY[paymentKind])}
+                  {isInstaPay && instaPayState === 'paid' && ` · ${t('orders.paid')}`}
+                  {isInstaPay && instaPayState === 'unpaid' && ` · ${t('orders.notPaid')}`}
                 </span>
+                {isInstaPay && (
+                  <span className={styles.detailValue} data-payment-question="">
+                    {instaPayState === 'paid'
+                      ? t('orders.instaPayPaidBadge')
+                      : instaPayState === 'unpaid'
+                        ? t('orders.instaPayUnpaidBadge')
+                        : t('orders.instaPayAskUnpaid')}
+                  </span>
+                )}
               </span>
             </div>
           </div>

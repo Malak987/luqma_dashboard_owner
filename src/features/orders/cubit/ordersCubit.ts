@@ -341,6 +341,21 @@ export class OrdersCubit {
       this.emit({ updateError: new ApiError('order-stale', 'Stale order status.') });
       return false;
     }
+    // 3 → 4 is the only transition the backend refuses without a driver:
+    // block it here with a precise message instead of letting it 400.
+    if (
+      status === 'on_the_way' &&
+      !current.deliveryDriverId &&
+      !driver
+    ) {
+      this.emit({
+        updateError: new ApiError(
+          'order-rule',
+          'A delivery driver must be assigned before dispatching the order.',
+        ),
+      });
+      return false;
+    }
     // Driver input is only accepted where the rule allows it: the order must
     // be Ready and still without a driver. Any other call is rejected rather
     // than silently attaching a driver to a Pending/Confirmed/Preparing order.
