@@ -374,6 +374,12 @@ export const ar: Dictionary = {
   'orders.paymentWallet': 'محفظة',
   'orders.paymentUnknown': 'وسيلة الدفع غير محددة',
   'orders.paymentOther': 'وسيلة دفع أخرى',
+  'orders.paid': 'مدفوع',
+  'orders.notPaid': 'لم يُدفع',
+  'orders.instaPayPaidBadge': 'إنستا باي — تم الدفع ✅',
+  'orders.instaPayUnpaidBadge': 'إنستا باي — لم يتم الدفع ⚠️',
+  'orders.instaPayUnknownBadge': 'إنستا باي — حالة الدفع غير معروفة',
+  'orders.instaPayAskUnpaid': 'لازم تتأكد إن العميل حوّل المبلغ على إنستا باي قبل ما تسلّم الطلب.',
   'orders.paymentUnknownTitle': 'حدد طريقة الدفع',
   'orders.paymentUnknownBody': 'بيانات الطلب لا تحدد طريقة دفع العميل. اختار الطريقة قبل تأكيد الطلب.',
 

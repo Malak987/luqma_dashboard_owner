@@ -389,6 +389,14 @@ export function mapOrder(value: unknown, scope?: OwnerStoreScope | null): Order 
       firstString(record, ['paymentMethod', 'paymentType', 'paymentMethodName', 'paymentMethodType']) ??
       (payment ? firstString(payment, ['method', 'methodName', 'type']) : null) ??
       (instaPayPayment ? 'instaPay' : null),
+    // InstaPay settlement status — the dashboard only reports what the API
+    // sent; it never infers that a customer paid.
+    paymentStatus:
+      firstString(record, ['paymentStatus', 'instaPayStatus', 'paidStatus']) ??
+      (instaPayPayment
+        ? firstString(instaPayPayment, ['status', 'paymentStatus', 'state'])
+        : null) ??
+      (payment ? firstString(payment, ['status', 'paymentStatus', 'state']) : null),
   };
 }
 

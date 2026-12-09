@@ -379,6 +379,12 @@ export const en = {
   'orders.paymentWallet': 'Wallet',
   'orders.paymentUnknown': 'Payment method not specified',
   'orders.paymentOther': 'Other payment method',
+  'orders.paid': 'Paid',
+  'orders.notPaid': 'Not paid',
+  'orders.instaPayPaidBadge': 'InstaPay — payment received ✅',
+  'orders.instaPayUnpaidBadge': 'InstaPay — not paid ⚠️',
+  'orders.instaPayUnknownBadge': 'InstaPay — payment status unknown',
+  'orders.instaPayAskUnpaid': 'Confirm the customer actually transferred the amount before handing the order over.',
   'orders.paymentUnknownTitle': 'Select the payment method',
   'orders.paymentUnknownBody': 'The order response did not specify how the customer paid. Select the method before confirming the order.',
 

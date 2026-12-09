@@ -8,6 +8,7 @@ import { Dialog } from '../../components/ui/Dialog';
 import { Button } from '../../components/ui/Button';
 import {
   ORDER_PAYMENT_LABEL_KEY,
+  instaPayPaymentState,
   orderLineName,
   orderPaymentKind,
   searchDisplayId,
@@ -32,7 +33,9 @@ export function OrderReceipt({ order, variant = 'invoice' }: { order: Order; var
   const storeName = locale === 'ar' ? order.storeNameAr || order.storeNameEn : order.storeNameEn || order.storeNameAr;
   // The invoice prints the payment *method* (cash / InstaPay / …) — never the
   // raw enum number the API may send.
-  const paymentLabel = t(ORDER_PAYMENT_LABEL_KEY[orderPaymentKind(order.paymentMethod)]);
+  const paymentKind = orderPaymentKind(order.paymentMethod);
+  const paymentLabel = t(ORDER_PAYMENT_LABEL_KEY[paymentKind]);
+  const instaPayState = instaPayPaymentState(order.paymentStatus);
   const dateLabel = order.createdAt
     ? new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', {
         dateStyle: 'medium',
@@ -70,7 +73,11 @@ export function OrderReceipt({ order, variant = 'invoice' }: { order: Order; var
             <p><MapPin size={12} aria-hidden="true" /> <span dir="auto">{order.address}</span></p>
           )}
           {order.tableName && <p>{t('orders.table')} · <span dir="auto">{order.tableName}</span></p>}
-          <p>{t('orders.paymentMethod')} · {paymentLabel}</p>
+          <p>
+            {t('orders.paymentMethod')} · {paymentLabel}
+            {paymentKind === 'instaPay' && instaPayState === 'paid' && ` · ${t('orders.paid')} ✓`}
+            {paymentKind === 'instaPay' && instaPayState === 'unpaid' && ` · ${t('orders.notPaid')} ✗`}
+          </p>
         </div>
         {order.deliveryDriver && (
           <div className="receipt-party">

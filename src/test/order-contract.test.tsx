@@ -91,6 +91,26 @@ it('prints the payment method name on the invoice, never the raw enum number', (
   expect(render('cash')).toContain(en[ORDER_PAYMENT_LABEL_KEY.cash]);
 });
 
+it('prints the InstaPay paid / not-paid marker on the invoice', () => {
+  const render = (paymentStatus: string | null) => renderToStaticMarkup(
+    <I18nContext.Provider value={{
+      locale: 'en', dir: 'ltr', t: (key) => en[key],
+      setLocale: () => undefined, toggleLocale: () => undefined,
+    }}>
+      <OrderReceipt order={{
+        ...mapOrder(dto),
+        paymentMethod: 'instaPay',
+        paymentStatus,
+      }} />
+    </I18nContext.Provider>,
+  );
+  expect(render('paid')).toContain(en['orders.paid']);
+  expect(render('paid')).not.toContain(en['orders.notPaid']);
+  expect(render('pending')).toContain(en['orders.notPaid']);
+  expect(render(null)).not.toContain(en['orders.paid']);
+  expect(render(null)).not.toContain(en['orders.notPaid']);
+});
+
 it('maps InstaPay payment details when the order response uses the nested contract', () => {
   const order = mapOrder({ ...dto, instaPayPayment: { storeId: 'store', status: 'pending' } });
   expect(order.paymentMethod).toBe('instaPay');

@@ -1,5 +1,15 @@
 import type { CSSProperties } from 'react';
-import { Armchair, Bike, Clock3, Printer, Receipt, ArrowUpRight, ShoppingBag } from 'lucide-react';
+import {
+  Armchair,
+  Bike,
+  CheckCircle2,
+  Clock3,
+  CircleDashed,
+  Printer,
+  Receipt,
+  ArrowUpRight,
+  ShoppingBag,
+} from 'lucide-react';
 import { useI18n } from '../../i18n/context';
 import { formatCurrency, formatNumber, formatRelativeMinutes } from '../../lib/format';
 import { orderStatusMeta } from '../../lib/status';
@@ -7,6 +17,7 @@ import { Badge, StatusBadge } from '../../components/ui/Primitives';
 import { Button } from '../../components/ui/Button';
 import {
   ORDER_PAYMENT_LABEL_KEY,
+  instaPayPaymentState,
   orderPaymentKind,
   searchDisplayId,
   orderMinutesAgo,
@@ -37,6 +48,10 @@ export function OrderCard({ order, sequence, selected = false, onOpen, onInvoice
   const statusMeta = orderStatusMeta[order.status];
   const paymentKind = orderPaymentKind(order.paymentMethod);
   const paymentLabelKey = ORDER_PAYMENT_LABEL_KEY;
+  // InstaPay orders carry a separate settlement state: the chip shows whether
+  // the customer actually paid, right next to the method name.
+  const isInstaPay = paymentKind === 'instaPay';
+  const instaPayState = instaPayPaymentState(order.paymentStatus);
   return (
     <article
       className={styles.orderCard}
@@ -67,7 +82,30 @@ export function OrderCard({ order, sequence, selected = false, onOpen, onInvoice
             <TypeIcon size={14} strokeWidth={2} aria-hidden="true" />
             {t(typeKey[order.orderType])}
           </span>
-          <span className={styles.paymentChip}>{t(paymentLabelKey[paymentKind])}</span>
+          <span
+            className={styles.paymentChip}
+            data-paid={isInstaPay && instaPayState === 'paid' ? '' : undefined}
+            data-unpaid={isInstaPay && instaPayState === 'unpaid' ? '' : undefined}
+            title={
+              isInstaPay
+                ? instaPayState === 'paid'
+                  ? t('orders.instaPayPaidBadge')
+                  : instaPayState === 'unpaid'
+                    ? t('orders.instaPayUnpaidBadge')
+                    : t('orders.instaPayUnknownBadge')
+                : undefined
+            }
+          >
+            {isInstaPay && instaPayState === 'paid' && (
+              <CheckCircle2 size={12} strokeWidth={2.4} aria-hidden="true" />
+            )}
+            {isInstaPay && instaPayState === 'unpaid' && (
+              <CircleDashed size={12} strokeWidth={2.4} aria-hidden="true" />
+            )}
+            {t(paymentLabelKey[paymentKind])}
+            {isInstaPay && instaPayState === 'paid' && ` · ${t('orders.paid')}`}
+            {isInstaPay && instaPayState === 'unpaid' && ` · ${t('orders.notPaid')}`}
+          </span>
           <span title={order.createdAt ? new Date(order.createdAt).toLocaleString(locale) : undefined}><Clock3 size={13} /> {minutes === null ? '—' : formatRelativeMinutes(minutes, locale)}</span>
         </span>
         <span className={styles.cardFooter}>

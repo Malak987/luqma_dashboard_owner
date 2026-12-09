@@ -68,6 +68,31 @@ export interface Order {
   address: string | null;
   notes: string | null;
   paymentMethod: string | null;
+  /**
+   * InstaPay payment status carried by the order
+   * (`instaPayPayment.status` / `paymentStatus`, e.g. `paid` / `pending`).
+   * Null when the order has no InstaPay payment attached.
+   */
+  paymentStatus: string | null;
+}
+
+export type InstaPayPaymentState = 'paid' | 'unpaid' | 'unknown';
+
+/**
+ * Interprets the raw InstaPay payment status as paid / unpaid / unknown.
+ * Only the API's own value is used — the dashboard never guesses that a
+ * customer paid.
+ */
+export function instaPayPaymentState(value: string | null | undefined): InstaPayPaymentState {
+  const normalized = (value ?? '').trim().toLowerCase().replace(/[ _-]/g, '');
+  if (!normalized) return 'unknown';
+  if (['paid', 'confirmed', 'completed', 'approved', 'success', 'successful', '1', 'true'].includes(normalized)) {
+    return 'paid';
+  }
+  if (['pending', 'unpaid', 'notpaid', 'waiting', 'initiated', 'failed', 'rejected', 'cancelled', 'canceled', '0', 'false'].includes(normalized)) {
+    return 'unpaid';
+  }
+  return 'unknown';
 }
 
 export type OrderPaymentKind = 'instaPay' | 'cash' | 'wallet' | 'unknown' | 'other';

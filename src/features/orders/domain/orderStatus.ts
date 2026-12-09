@@ -227,6 +227,23 @@ export function needsDeliveryDriver(
 }
 
 /**
+ * True when this transition is blocked because the order is about to go out
+ * for delivery (Ready → On the way, 3 → 4) and no driver is assigned yet.
+ *
+ * This is the **only** point where a driver is mandatory: the backend accepts
+ * 0 → 1 → 2 → 3 without a driver, and rejects the move to status 4 unless a
+ * `deliveryDriverId` is attached. The dashboard mirrors that rule so the Owner
+ * sees why the button is disabled instead of a raw API error.
+ */
+export function requiresDriverBeforeNextStatus(
+  status: OrderStatus,
+  type: OrderType,
+  hasDriver: boolean,
+): boolean {
+  return type === 'delivery' && getNextOrderStatus(status, type) === 'on_the_way' && !hasDriver;
+}
+
+/**
  * Picks the toast for a failed status update / driver assignment. A 5xx from
  * the API means the update service itself is down (the order was NOT changed),
  * which deserves an honest message instead of a generic "try again".

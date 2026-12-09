@@ -3,6 +3,7 @@ import { useSilentRefresh } from '../../../lib/hooks';
 import { Plus, RefreshCw, TicketPercent, Trash2, Truck } from 'lucide-react';
 import { useI18n } from '../../../i18n/context';
 import { useToast } from '../../../components/feedback/ToastContext';
+import { ApiError } from '../../../lib/api/errors';
 import { formatNumber, formatPercent, formatShortDate } from '../../../lib/format';
 import { Button } from '../../../components/ui/Button';
 import { Dialog } from '../../../components/ui/Dialog';
@@ -52,6 +53,12 @@ function toIso(value: string): string {
  * Customers apply a running offer at Checkout; the order then carries
  * the discount.
  */
+/** Shows the API's own rejection reason when it sent one. */
+function offerFailureMessage(caught: unknown, fallback: string, reasonLabel: string): string {
+  const serverMessage = caught instanceof ApiError ? caught.serverMessage : undefined;
+  return serverMessage ? `${fallback} ${reasonLabel} ${serverMessage}` : fallback;
+}
+
 export default function OffersPage() {
   const { t, locale } = useI18n();
   const { toast } = useToast();
@@ -140,8 +147,8 @@ export default function OffersPage() {
         await load();
         if (createdId) await readBack(createdId);
       }
-    } catch {
-      toast(t('offers.actionError'), 'error');
+    } catch (caught) {
+      toast(offerFailureMessage(caught, t('offers.actionError'), t('orders.serverReason')), 'error');
     } finally {
       setBusy(false);
     }
@@ -164,8 +171,8 @@ export default function OffersPage() {
       });
       await readBack(offer.id);
       await load(true);
-    } catch {
-      toast(t('offers.actionError'), 'error');
+    } catch (caught) {
+      toast(offerFailureMessage(caught, t('offers.actionError'), t('orders.serverReason')), 'error');
     } finally {
       setBusyId(null);
     }
@@ -193,8 +200,8 @@ export default function OffersPage() {
       await deleteOffer(scope, offer.id);
       toast(t('offers.deleted'), 'success');
       await load();
-    } catch {
-      toast(t('offers.actionError'), 'error');
+    } catch (caught) {
+      toast(offerFailureMessage(caught, t('offers.actionError'), t('orders.serverReason')), 'error');
     } finally {
       setBusyId(null);
     }

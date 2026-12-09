@@ -4,8 +4,12 @@ import {
   serializeUpdateOrderStatusRequest,
 } from '../features/orders/api/order.api';
 import { OrdersCubit } from '../features/orders/cubit/ordersCubit';
-import type { Order } from '../features/orders/domain/order';
-import { canAssignDeliveryDriver, updateFailureMessage } from '../features/orders/domain/orderStatus';
+import { instaPayPaymentState, type Order } from '../features/orders/domain/order';
+import {
+  canAssignDeliveryDriver,
+  requiresDriverBeforeNextStatus,
+  updateFailureMessage,
+} from '../features/orders/domain/orderStatus';
 import { ApiError } from '../lib/api/errors';
 import type { DeliveryDriverData } from '../features/deliveryDrivers/api/deliveryDriver.types';
 import { createVerifiedOwnerStoreScope } from '../features/store/domain/ownership';
@@ -38,6 +42,7 @@ const readyOrder: Order = {
   address: 'Sohag — 15th Street',
   notes: null,
   paymentMethod: 'cash',
+  paymentStatus: null,
 };
 
 const driver: DeliveryDriverData = {
@@ -407,4 +412,100 @@ it('shows the API rejection reason next to the localized failure message', () =>
   expect(updateFailureMessage(new ApiError('http', 'boom', 500), 'orders.updateError', translate)).toBe(
     'الخدمة متوقفة.',
   );
+});
+
+it('advances 0 → 1 → 2 → 3 without any driver, and only blocks 3 → 4', () => {
+  // The backend accepts the whole lifecycle up to Ready without a driver.
+  for (const status of ['pending', 'confirmed', 'preparing'] as const) {
+    expect(requiresDriverBeforeNextStatus(status, 'delivery', false)).toBe(false);
+  }
+  // Ready → On the way is the single transition that requires one.
+  expect(requiresDriverBeforeNextStatus('ready', 'delivery', false)).toBe(true);
+  expect(requiresDriverBeforeNextStatus('ready', 'delivery', true)).toBe(false);
+  // Pickup / dine-in never pass through "on the way".
+  expect(requiresDriverBeforeNextStatus('ready', 'pickup', false)).toBe(false);
+  expect(requiresDriverBeforeNextStatus('ready', 'dine_in', false)).toBe(false);
+});
+
+it('accepts a delivery order with no driver and reaches Ready step by step', async () => {
+  let order: Order = { ...readyOrder, status: 'pending', deliveryDriverId: undefined, deliveryDriver: undefined };
+  const updateOrderStatus = vi.fn(
+    async (
+      _scope: unknown,
+      _id: string,
+      status: Order['status'],
+      _signal?: AbortSignal,
+      _driverId?: string | null,
+    ) => {
+      order = { ...order, status };
+      return order;
+    },
+  );
+  const cubit = new OrdersCubit({
+    getOrders: vi.fn().mockResolvedValue(pageOf([order])),
+    updateOrderStatus,
+  });
+  cubit.setScope(scope);
+  await vi.waitFor(() => expect(cubit.getState().status).toBe('success'));
+
+  expect(await cubit.updateStatus(order.id, 'confirmed')).toBe(true);
+  expect(cubit.getState().orders[0].status).toBe('confirmed');
+  expect(await cubit.updateStatus(order.id, 'preparing')).toBe(true);
+  expect(cubit.getState().orders[0].status).toBe('preparing');
+  expect(await cubit.updateStatus(order.id, 'ready')).toBe(true);
+  expect(cubit.getState().orders[0].status).toBe('ready');
+
+  // Every one of those calls sent `{ status }` with no driver id.
+  for (const call of updateOrderStatus.mock.calls) {
+    expect(call[4]).toBeUndefined();
+  }
+
+  // Dispatching without a driver is refused locally with a precise reason.
+  expect(await cubit.updateStatus(order.id, 'on_the_way')).toBe(false);
+  expect((cubit.getState().updateError as ApiError).kind).toBe('order-rule');
+  expect(cubit.getState().orders[0].status).toBe('ready');
+  cubit.clearScope();
+});
+
+it('classifies the InstaPay settlement status from the API payload', () => {
+  expect(instaPayPaymentState('paid')).toBe('paid');
+  expect(instaPayPaymentState('Confirmed')).toBe('paid');
+  expect(instaPayPaymentState('pending')).toBe('unpaid');
+  expect(instaPayPaymentState('unpaid')).toBe('unpaid');
+  expect(instaPayPaymentState(null)).toBe('unknown');
+  expect(instaPayPaymentState('')).toBe('unknown');
+});
+
+it('maps the InstaPay payment status from the order payload', () => {
+  const nested = mapOrder({
+    id: readyOrder.id,
+    storeId,
+    orderType: 2,
+    status: 1,
+    totalAmount: 115,
+    instaPayPayment: { storeId, status: 'paid' },
+  });
+  expect(nested.paymentMethod).toBe('instaPay');
+  expect(nested.paymentStatus).toBe('paid');
+
+  const flat = mapOrder({
+    id: readyOrder.id,
+    storeId,
+    orderType: 2,
+    status: 1,
+    totalAmount: 115,
+    paymentMethod: 'instaPay',
+    paymentStatus: 'pending',
+  });
+  expect(flat.paymentStatus).toBe('pending');
+
+  const cash = mapOrder({
+    id: readyOrder.id,
+    storeId,
+    orderType: 2,
+    status: 1,
+    totalAmount: 115,
+    paymentMethod: 'cash',
+  });
+  expect(cash.paymentStatus).toBeNull();
 });

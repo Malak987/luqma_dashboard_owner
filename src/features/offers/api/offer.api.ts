@@ -1,6 +1,6 @@
 import { apiRequest } from '../../../lib/api/client';
 import { isApiEnvelope } from '../../../lib/api/envelope';
-import { ApiError } from '../../../lib/api/errors';
+import { ApiError, extractServerMessage } from '../../../lib/api/errors';
 import { isUuid, requireOwnerStoreScope, type OwnerStoreScope } from '../../store/domain/ownership';
 import type { OfferData } from '../domain/offer';
 
@@ -71,17 +71,33 @@ export interface OfferSaveInput {
   isActive: boolean;
 }
 
-/** GET /api/Offer/GetAll?storeId={verifiedStoreId} — own offers only. */
+/**
+ * GET /api/Offer/GetAll?storeId=&isActive=&isRunning=&pageNumber=&pageSize=
+ * — own offers only. The verified store id always comes from the Owner scope;
+ * `isActive` / `isRunning` mirror the Swagger query parameters.
+ */
 export async function getOffers(
   scope: OwnerStoreScope | null | undefined,
   signal?: AbortSignal,
+  query: { isActive?: boolean; isRunning?: boolean; pageNumber?: number; pageSize?: number } = {},
 ): Promise<OfferData[]> {
   const verifiedScope = requireOwnerStoreScope(scope);
+  if (query.pageNumber !== undefined && (!Number.isInteger(query.pageNumber) || query.pageNumber < 1)) {
+    throw new ApiError('invalid-request', 'Page number must be a positive integer.');
+  }
+  if (
+    query.pageSize !== undefined &&
+    (!Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 100)
+  ) {
+    throw new ApiError('invalid-request', 'Page size must be an integer between 1 and 100.');
+  }
   const params = new URLSearchParams({
     storeId: verifiedScope.storeId,
-    pageNumber: '1',
-    pageSize: '100',
+    pageNumber: String(query.pageNumber ?? 1),
+    pageSize: String(query.pageSize ?? 100),
   });
+  if (typeof query.isActive === 'boolean') params.set('isActive', String(query.isActive));
+  if (typeof query.isRunning === 'boolean') params.set('isRunning', String(query.isRunning));
   const response = await apiRequest<unknown>(`/api/Offer/GetAll?${params.toString()}`, { signal });
   if (!isApiEnvelope(response)) throw invalidResponse('Offers GetAll returned an invalid envelope.');
   if (!response.isSucceeded) throw new ApiError('business', 'Offers GetAll failed.');
@@ -89,6 +105,69 @@ export async function getOffers(
   const items = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : null;
   if (!items) throw invalidResponse('Offers GetAll data is not a list.');
   return items.map((item) => mapOffer(item, verifiedScope));
+}
+
+/**
+ * Serializes `POST /api/Offer/Create` from the verified `SaveOfferRequest`
+ * schema (`additionalProperties: false`): storeId is always taken from the
+ * Owner scope and never from the form, `code` is optional, and `maxUsage`
+ * must be 1..100000 (the backend rejects 0 with
+ * «عدد مرات استخدام العرض يجب أن يكون بين 1 و100000»).
+ */
+export function serializeSaveOfferRequest(
+  scope: OwnerStoreScope | null | undefined,
+  input: OfferSaveInput,
+  includeStoreId: boolean,
+): Record<string, unknown> {
+  const body = serializeOfferFields(input);
+  if (includeStoreId) {
+    const verifiedScope = requireOwnerStoreScope(scope);
+    return { storeId: verifiedScope.storeId, ...body };
+  }
+  return body;
+}
+
+/**
+ * Serializes `PUT /api/Offer/Update/{id}` from the verified
+ * `UpdateOfferRequest` schema — every field nullable, and **no `storeId`**.
+ */
+export function serializeUpdateOfferRequest(input: OfferSaveInput): Record<string, unknown> {
+  return serializeOfferFields(input);
+}
+
+function serializeOfferFields(input: OfferSaveInput): Record<string, unknown> {
+  const titleAr = input.titleAr.trim();
+  const start = Date.parse(input.startDate);
+  const end = Date.parse(input.endDate);
+  if (titleAr === '') throw new ApiError('invalid-request', 'Offer title is required.');
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    throw new ApiError('invalid-request', 'Offer dates must be valid ISO timestamps.');
+  }
+  if (end <= start) {
+    throw new ApiError('invalid-request', 'Offer end date must be after its start date.');
+  }
+  if (
+    typeof input.discountPercentage !== 'number' ||
+    !Number.isFinite(input.discountPercentage) ||
+    input.discountPercentage < 0 ||
+    input.discountPercentage > 100
+  ) {
+    throw new ApiError('invalid-request', 'Discount percentage must be between 0 and 100.');
+  }
+  const maxUsage = Math.min(100000, Math.max(1, Math.floor(input.maxUsage)));
+  return {
+    // The form already normalizes the code to upper case; the serializer only
+    // trims and converts an empty value to null (the schema allows null).
+    code: input.code && input.code.trim() !== '' ? input.code.trim() : null,
+    titleAr,
+    titleEn: input.titleEn.trim() || titleAr,
+    startDate: new Date(start).toISOString(),
+    endDate: new Date(end).toISOString(),
+    discountPercentage: input.discountPercentage,
+    isFreeDelivery: input.isFreeDelivery === true,
+    maxUsage,
+    isActive: input.isActive === true,
+  };
 }
 
 /**
@@ -104,11 +183,13 @@ export async function createOffer(
   const verifiedScope = requireOwnerStoreScope(scope);
   const response = await apiRequest<unknown>('/api/Offer/Create', {
     method: 'POST',
-    body: { storeId: verifiedScope.storeId, ...input },
+    body: serializeSaveOfferRequest(verifiedScope, input, true),
     signal,
   });
   if (isApiEnvelope(response)) {
-    if (!response.isSucceeded) throw new ApiError('business', 'Offer Create failed.');
+    if (!response.isSucceeded) {
+      throw new ApiError('business', 'Offer Create failed.', undefined, extractServerMessage(response) ?? undefined);
+    }
     const data = asRecord(response.data);
     const id = data && (data.id ?? data.offerId);
     return isUuid(id) ? id.trim() : null;
@@ -127,11 +208,11 @@ export async function updateOffer(
   if (!isUuid(id)) throw new ApiError('invalid-request', 'Offer ID must be a valid UUID.');
   const response = await apiRequest<unknown>(`/api/Offer/Update/${id.trim()}`, {
     method: 'PUT',
-    body: input,
+    body: serializeUpdateOfferRequest(input),
     signal,
   });
   if (isApiEnvelope(response) && !response.isSucceeded) {
-    throw new ApiError('business', 'Offer Update failed.');
+    throw new ApiError('business', 'Offer Update failed.', undefined, extractServerMessage(response) ?? undefined);
   }
 }
 

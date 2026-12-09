@@ -35,6 +35,7 @@ const maliciousOrder: Order = {
   address: PAYLOAD,
   notes: PAYLOAD,
   paymentMethod: 'cash',
+  paymentStatus: null,
 };
 
 it('renders stored customer data as escaped text (no stored XSS)', () => {

@@ -22,6 +22,7 @@ const baseOrder: Order = {
   address: null,
   notes: null,
   paymentMethod: null,
+  paymentStatus: null,
 };
 
 it('builds the maps URL from coordinates when present (QR target)', () => {
