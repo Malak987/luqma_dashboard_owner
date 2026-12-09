@@ -1,4 +1,4 @@
-import type { CustomerSegment, PaymentMethod, ProductStatus, RestaurantStatus } from '../data/types';
+import type { PaymentMethod, ProductStatus, RestaurantStatus } from '../data/types';
 import type { OrderStatus } from '../features/orders/domain/orderStatus';
 import type { TranslationKey } from '../i18n/en';
 
@@ -75,12 +75,6 @@ export const productStatusMeta: Record<ProductStatus, StatusMeta> = {
   },
 };
 
-export const customerSegmentMeta: Record<CustomerSegment, StatusMeta> = {
-  vip: { labelKey: 'status.vip', tone: 'accent', color: 'var(--accent)' },
-  new: { labelKey: 'status.new', tone: 'info', color: 'var(--status-preparing)' },
-  regular: { labelKey: 'status.regular', tone: 'neutral', color: 'var(--inactive)' },
-  at_risk: { labelKey: 'status.at_risk', tone: 'danger', color: 'var(--status-cancelled)' },
-};
 
 export const paymentLabelKey: Record<PaymentMethod, TranslationKey> = {
   card: 'payment.card',

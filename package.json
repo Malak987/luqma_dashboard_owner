@@ -3,14 +3,15 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Luqma Dashboard — frontend visual preview (local mock data only)",
+  "description": "Luqma Dashboard \u2014 frontend visual preview (local mock data only)",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "verify:api": "node scripts/verify-api.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.0",

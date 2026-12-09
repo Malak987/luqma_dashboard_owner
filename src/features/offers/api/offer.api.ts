@@ -41,6 +41,7 @@ export function mapOffer(value: unknown, scope: OwnerStoreScope): OfferData {
   return {
     id: record.id.trim(),
     storeId: isUuid(record.storeId) ? record.storeId.trim() : scope.storeId,
+    code: firstString(record, ['code', 'offerCode']),
     titleAr: firstString(record, ['titleAr']),
     titleEn: firstString(record, ['titleEn', 'title']),
     startDate: parseDate(firstString(record, ['startDate', 'startsAt'])),
@@ -57,6 +58,8 @@ export function mapOffer(value: unknown, scope: OwnerStoreScope): OfferData {
 }
 
 export interface OfferSaveInput {
+  /** Optional promo code customers type at checkout. */
+  code?: string | null;
   titleAr: string;
   titleEn: string;
   startDate: string;
@@ -88,21 +91,29 @@ export async function getOffers(
   return items.map((item) => mapOffer(item, verifiedScope));
 }
 
-/** POST /api/Offer/Create — the backend enforces store ownership (400 foreign). */
+/**
+ * POST /api/Offer/Create — the backend enforces store ownership (400 foreign).
+ * Swagger publishes no response schema; when the response carries the new
+ * offer's id it is returned so the caller can re-read it via GetById.
+ */
 export async function createOffer(
   scope: OwnerStoreScope | null | undefined,
   input: OfferSaveInput,
   signal?: AbortSignal,
-): Promise<void> {
+): Promise<string | null> {
   const verifiedScope = requireOwnerStoreScope(scope);
   const response = await apiRequest<unknown>('/api/Offer/Create', {
     method: 'POST',
     body: { storeId: verifiedScope.storeId, ...input },
     signal,
   });
-  if (isApiEnvelope(response) && !response.isSucceeded) {
-    throw new ApiError('business', 'Offer Create failed.');
+  if (isApiEnvelope(response)) {
+    if (!response.isSucceeded) throw new ApiError('business', 'Offer Create failed.');
+    const data = asRecord(response.data);
+    const id = data && (data.id ?? data.offerId);
+    return isUuid(id) ? id.trim() : null;
   }
+  return null;
 }
 
 /** PUT /api/Offer/Update/{id} — full Update body (no storeId). */
@@ -139,4 +150,31 @@ export async function deleteOffer(
   if (isApiEnvelope(response) && !response.isSucceeded) {
     throw new ApiError('business', 'Offer Delete failed.');
   }
+}
+
+/**
+ * GET /api/Offer/GetById/{id} — re-reads one offer of the verified store.
+ * Used after a mutation so the row shows the server's own values (usage
+ * counters, running verdict) instead of the values we sent. The returned
+ * offer must belong to the verified store, and its id must match.
+ */
+export async function getOfferById(
+  scope: OwnerStoreScope | null | undefined,
+  id: string,
+  signal?: AbortSignal,
+): Promise<OfferData> {
+  const verifiedScope = requireOwnerStoreScope(scope);
+  if (!isUuid(id)) throw new ApiError('invalid-request', 'Offer ID must be a valid UUID.');
+  const requestedId = id.trim();
+  const response = await apiRequest<unknown>(`/api/Offer/GetById/${requestedId}`, { signal });
+  if (!isApiEnvelope(response)) throw invalidResponse('Offer GetById returned an invalid envelope.');
+  if (!response.isSucceeded) throw new ApiError('business', 'Offer GetById failed.');
+  const offer = mapOffer(response.data, verifiedScope);
+  if (offer.id.toLowerCase() !== requestedId.toLowerCase()) {
+    throw invalidResponse('Offer GetById returned a different offer.');
+  }
+  if (!isUuid(offer.storeId) || offer.storeId.toLowerCase() !== verifiedScope.storeId.toLowerCase()) {
+    throw new ApiError('ownership-unverified', 'The offer belongs to another restaurant.');
+  }
+  return offer;
 }

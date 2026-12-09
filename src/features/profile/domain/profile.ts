@@ -9,6 +9,11 @@ export interface OwnerProfile {
   address: string;
   role: 'Owner';
   emailConfirmed: boolean;
+  /**
+   * Phone verification as reported by the API. `null` means the endpoint did
+   * not publish a boolean for it — the UI must then not claim anything.
+   */
+  phoneConfirmed: boolean | null;
   isArchived: boolean;
   createAt: string;
   updateAt: string;
@@ -46,6 +51,16 @@ export function mapOwnerProfile(data: unknown): OwnerProfile {
     throw new ApiError('invalid-response', 'GetProfile is missing required profile fields.');
   }
 
+  const phoneConfirmed = [
+    'phoneNumberConfirmed',
+    'isPhoneNumberConfirmed',
+    'isPhoneConfirmed',
+    'phoneConfirmed',
+  ].reduce<boolean | null>((found, key) => {
+    if (found !== null) return found;
+    return typeof candidate[key] === 'boolean' ? (candidate[key] as boolean) : null;
+  }, null);
+
   return {
     id: candidate.id,
     name: candidate.name,
@@ -54,6 +69,7 @@ export function mapOwnerProfile(data: unknown): OwnerProfile {
     address: candidate.address ?? '',
     role: 'Owner',
     emailConfirmed: candidate.emailConfirmed,
+    phoneConfirmed,
     isArchived: candidate.isArchived,
     createAt: candidate.createAt,
     updateAt: candidate.updateAt,

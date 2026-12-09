@@ -597,10 +597,15 @@ async function enrichOrder(
   };
 }
 
-/** Fetches every order page of the Owner's restaurant (no party enrichment). */
+/**
+ * Fetches every order page of the Owner's restaurant (no party enrichment).
+ * `maxPages` bounds the work for callers that only need a recent window
+ * (the customers list uses 10 pages = up to 1000 of the newest orders).
+ */
 export async function getAllOrders(
   scope: OwnerStoreScope | null | undefined,
   signal?: AbortSignal,
+  options?: { maxPages?: number },
 ): Promise<Order[]> {
   const firstPage = await getOrders(
     scope,
@@ -608,7 +613,8 @@ export async function getAllOrders(
     signal,
     { enrich: false },
   );
-  const totalPages = Math.min(firstPage.totalPages, 50);
+  const maxPages = Math.min(50, Math.max(1, options?.maxPages ?? 50));
+  const totalPages = Math.min(firstPage.totalPages, maxPages);
   if (totalPages <= 1) return [...firstPage.orders];
 
   // Fetch the remaining pages in parallel instead of one request after the

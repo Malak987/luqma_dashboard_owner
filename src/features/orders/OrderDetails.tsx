@@ -12,6 +12,7 @@ import {
   Play,
   Printer,
   Receipt,
+  ShieldCheck,
   Timer,
   TriangleAlert,
   User,
@@ -698,6 +699,12 @@ export function OrderDetailsPanel({
             <bdi>{t('orders.unavailable')}</bdi>
           )}
         </p>
+        {order.customerPhone && (
+          <p className={styles.phoneVerificationNote}>
+            <ShieldCheck size={12} strokeWidth={1.8} aria-hidden="true" />
+            <span>{t('orders.phoneVerificationNote')}</span>
+          </p>
+        )}
         <p>
           {t('orders.deliveryAddress')} ·{' '}
           {order.address || t('orders.addressUnavailableNote')}

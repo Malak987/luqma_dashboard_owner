@@ -221,3 +221,12 @@
     flex: 1 1 0;
   }
 }
+
+.pillCode {
+  background: var(--surface-muted);
+  color: var(--heading);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}

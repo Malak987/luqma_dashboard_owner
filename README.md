@@ -92,6 +92,42 @@ The old platform-wide Store, customer, order, report, product, and category
 management routes are not exposed in the Owner dashboard. The remaining
 overview visuals are clearly labelled preview data and are not API results.
 
+## Customers, phone verification, and offers
+
+- **Customers** (`/customers`) is derived only from the Owner store's own
+  orders (`GET /api/Order/GetAll`) plus `GET /api/Account/GetUserById` for the
+  name and phone of the customers who ordered. The store sees **name, phone,
+  payment method, and delivery address only**; email, personal addresses, and
+  full profiles are dropped at the API boundary and never stored or rendered.
+  The previous mock customer list was removed.
+- **Phone verification** (`POST /api/Account/ConfirmPhoneNumber/{id}`) is
+  available on the customers list, and for the signed-in Owner on the profile
+  card. The mark is only shown after the API accepts the request; no optimistic
+  flip. When the API does not publish a verification field the UI says
+  "no status" instead of inventing one. Order details explain that the customer
+  confirms their own number (staff cannot mark a customer's phone verified).
+- **Offers** now carry the `SaveOfferRequest.code` promo code, and
+  `GET /api/Offer/GetById/{id}` re-reads an offer after create/update/toggle so
+  the row shows the server's usage counters and running verdict. A returned
+  offer for another store is rejected.
+- `GET /api/Order/GetMyOrders` and `POST /api/Order/Checkout` belong to the
+  customer (User) experience and remain unexposed to the Owner dashboard.
+- See [`docs/api/customers-phone-verification.md`](docs/api/customers-phone-verification.md)
+  for the full endpoint matrix, privacy rules, and backend tickets.
+
+### Live contract check
+
+The API host refuses TLS from the build sandbox, so a read-mostly probe ships
+for running against the real API where it is reachable:
+
+```bash
+LUQMA_TOKEN='<Owner token>' npm run verify:api
+```
+
+It reports the shape of GetProfile, Order/GetAll, Account/GetUserById,
+ConfirmPhoneNumber (opt-in via `LUQMA_CONFIRM_PHONE=1`), Offer/GetAll and
+Offer/GetById, and never prints tokens, emails, or full customer records.
+
 ## Security notes
 
 - The only dashboard role is the exact string **Owner**. Frontend checks do not

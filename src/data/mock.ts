@@ -1,7 +1,6 @@
 import type {
   Activity,
   Category,
-  Customer,
   Kpi,
   Localized,
   Notification,
@@ -370,96 +369,6 @@ export const topRestaurants = [...restaurants]
   .sort((a, b) => b.revenue - a.revenue)
   .slice(0, 4);
 
-export const customers: Customer[] = [
-  {
-    id: 'c1',
-    name: l('Nour Hassan', 'نور حسن'),
-    email: 'nour.hassan@example.com',
-    phone: '+20 100 123 4567',
-    orders: 42,
-    spend: 6840,
-    lastOrderMinutes: 8,
-    segment: 'vip',
-    tone: 0,
-  },
-  {
-    id: 'c2',
-    name: l('Omar Khaled', 'عمر خالد'),
-    email: 'omar.khaled@example.com',
-    phone: '+20 101 234 5678',
-    orders: 28,
-    spend: 4210,
-    lastOrderMinutes: 14,
-    segment: 'regular',
-    tone: 1,
-  },
-  {
-    id: 'c3',
-    name: l('Salma Adel', 'سلمى عادل'),
-    email: 'salma.adel@example.com',
-    phone: '+20 102 345 6789',
-    orders: 61,
-    spend: 10240,
-    lastOrderMinutes: 22,
-    segment: 'vip',
-    tone: 2,
-  },
-  {
-    id: 'c4',
-    name: l('Youssef Ibrahim', 'يوسف إبراهيم'),
-    email: 'youssef.ibrahim@example.com',
-    phone: '+20 103 456 7890',
-    orders: 3,
-    spend: 460,
-    lastOrderMinutes: 3,
-    segment: 'new',
-    tone: 3,
-  },
-  {
-    id: 'c5',
-    name: l('Mariam Tarek', 'مريم طارق'),
-    email: 'mariam.tarek@example.com',
-    phone: '+20 104 567 8901',
-    orders: 19,
-    spend: 2870,
-    lastOrderMinutes: 35,
-    segment: 'regular',
-    tone: 0,
-  },
-  {
-    id: 'c6',
-    name: l('Ali Mostafa', 'علي مصطفى'),
-    email: 'ali.mostafa@example.com',
-    phone: '+20 105 678 9012',
-    orders: 7,
-    spend: 980,
-    lastOrderMinutes: 11,
-    segment: 'new',
-    tone: 1,
-  },
-  {
-    id: 'c7',
-    name: l('Hana Samir', 'هنا سمير'),
-    email: 'hana.samir@example.com',
-    phone: '+20 106 789 0123',
-    orders: 34,
-    spend: 5120,
-    lastOrderMinutes: 17,
-    segment: 'regular',
-    tone: 2,
-  },
-  {
-    id: 'c8',
-    name: l('Karim Fathy', 'كريم فتحي'),
-    email: 'karim.fathy@example.com',
-    phone: '+20 107 890 1234',
-    orders: 2,
-    spend: 230,
-    lastOrderMinutes: 2880,
-    segment: 'at_risk',
-    tone: 3,
-  },
-];
 
 export const categories: Category[] = [
   {
@@ -732,8 +641,3 @@ export const restaurantDetailStats = {
   averageRating: 4.7,
 };
 
-export const customerStats = {
-  total: 8420,
-  newThisMonth: 312,
-  repeatRate: 38.2,
-};

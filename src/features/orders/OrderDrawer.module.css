@@ -591,6 +591,16 @@ html[lang='ar'] .sectionTitle {
   text-decoration: underline;
 }
 
+.phoneVerificationNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-block-start: 2px;
+  color: var(--inactive);
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
 .tableCard {
   display: flex;
   align-items: center;

@@ -10,6 +10,7 @@ import { NotFoundPage } from './features/not-found/NotFoundPage';
 const OverviewPage = lazy(() => import('./features/overview/OverviewPage'));
 const CategoriesPage = lazy(() => import('./features/categories/CategoriesPage'));
 const OrdersPage = lazy(() => import('./features/orders/OrdersPage'));
+const CustomersPage = lazy(() => import('./features/customers/CustomersPage'));
 const RatingsPage = lazy(() => import('./features/ratings/RatingsPage'));
 const CommissionPage = lazy(() => import('./features/commission/CommissionPage'));
 const AdvertisementsPage = lazy(() => import('./features/advertisements/ui/AdvertisementsPage'));
@@ -34,6 +35,7 @@ export default function App() {
         >
           <Route index element={<OverviewPage />} />
           <Route path="orders" element={<OrdersPage />} />
+          <Route path="customers" element={<CustomersPage />} />
           <Route path="ratings" element={<RatingsPage />} />
           <Route path="commission" element={<CommissionPage />} />
           <Route path="advertisements" element={<AdvertisementsPage />} />
