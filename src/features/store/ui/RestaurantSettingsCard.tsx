@@ -38,6 +38,7 @@ import {
 } from '../domain/store';
 import { useStore } from '../session/context';
 import { StoreLogo } from './StoreLogo';
+import { StoreClassificationDialog } from './StoreClassificationDialog';
 import styles from './RestaurantSettingsCard.module.css';
 
 function errorMessageKeys(error: unknown) {
@@ -82,6 +83,7 @@ function priceLevelKey(level: number | null): TranslationKey | null {
  * and global activation controls are intentionally excluded from the form.
  */
 export function RestaurantSettingsCard() {
+  const [classificationOpen, setClassificationOpen] = useState(false);
   const { t, locale } = useI18n();
   const { toast } = useToast();
   const { store, scope, status, error, reload, updateStore, saving } = useStore();
@@ -407,6 +409,13 @@ export function RestaurantSettingsCard() {
             </span>
             <div className={styles.detailContent}>
               <p className={styles.scopeLabel}>{t('store.fieldCuisines')}</p>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setClassificationOpen(true)}
+              >
+                {t('store.classificationEdit')}
+              </Button>
               {cuisineLabels.length > 0 ? (
                 <div className={styles.cuisineTags}>
                   {cuisineLabels.map((label, index) => (
@@ -506,6 +515,11 @@ export function RestaurantSettingsCard() {
           <p className={styles.editSecurityNote}>{t('store.editSecurityNote')}</p>
         </form>}
       </Dialog>
+
+      <StoreClassificationDialog
+        open={classificationOpen}
+        onClose={() => setClassificationOpen(false)}
+      />
     </SectionCard>
   );
 }

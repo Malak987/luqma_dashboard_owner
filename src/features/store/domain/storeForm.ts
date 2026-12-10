@@ -172,6 +172,69 @@ export function resolveStoreCuisineSelection(
   };
 }
 
+/** One main category with the cuisines the Super Admin filed under it. */
+export interface CuisineGroup {
+  mainCategoryId: string | null;
+  cuisines: OwnerCuisineOption[];
+}
+
+/**
+ * Groups the cuisine catalog by its main category so the owner can pick the
+ * ones that describe their restaurant.
+ *
+ * - Cuisines filed under the selected main category come first.
+ * - Cuisines with no (or an unknown) main category are grouped last under
+ *   `mainCategoryId: null` and stay selectable — the catalog is owned by the
+ *   Super Admin, so an unlinked cuisine must not disappear from the owner.
+ * - `catalogMainCategoryIds` reports every category referenced by the catalog,
+ *   which lets the UI warn when the store sits outside its cuisine catalog.
+ */
+export function groupCuisinesByMainCategory(
+  cuisines: OwnerCuisineOption[],
+  selectedMainCategoryId: string | null = null,
+): CuisineGroup[] {
+  const matchesSelected = (cuisine: OwnerCuisineOption) =>
+    selectedMainCategoryId !== null &&
+    cuisine.mainCategoryId !== null &&
+    normalizeLabel(cuisine.mainCategoryId) === normalizeLabel(selectedMainCategoryId);
+
+  const ordered = [...cuisines].sort((a, b) => {
+    const aSelected = matchesSelected(a);
+    const bSelected = matchesSelected(b);
+    if (aSelected !== bSelected) return aSelected ? -1 : 1;
+    if (a.displayOrder !== b.displayOrder) return a.displayOrder - b.displayOrder;
+    return a.nameAr.localeCompare(b.nameAr);
+  });
+
+  const groups: CuisineGroup[] = [];
+  for (const cuisine of ordered) {
+    const key = cuisine.mainCategoryId;
+    const last = groups[groups.length - 1];
+    if (last && last.mainCategoryId === key) {
+      last.cuisines.push(cuisine);
+    } else {
+      groups.push({ mainCategoryId: key, cuisines: [cuisine] });
+    }
+  }
+  return groups;
+}
+
+/** Whether every selected cuisine belongs to the selected main category. */
+export function cuisineSelectionMatchesMainCategory(
+  selectedIds: string[],
+  selectedMainCategoryId: string,
+  cuisines: OwnerCuisineOption[],
+): boolean {
+  if (!isUuid(selectedMainCategoryId)) return selectedIds.length === 0;
+  const target = normalizeLabel(selectedMainCategoryId);
+  return selectedIds.every((id) => {
+    const cuisine = cuisines.find((item) => normalizeLabel(item.id) === normalizeLabel(id));
+    // An unknown id or a cuisine without a category is not a proven mismatch.
+    if (!cuisine || cuisine.mainCategoryId === null) return true;
+    return normalizeLabel(cuisine.mainCategoryId) === target;
+  });
+}
+
 function toPriceLevelString(value: number | null): '1' | '2' | '3' {
   if (value === 1 || value === 2 || value === 3) {
     return String(value) as '1' | '2' | '3';

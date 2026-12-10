@@ -11,6 +11,11 @@ export interface OwnerCuisineOption {
   imageUrl: string | null;
   displayOrder: number;
   isActive: boolean;
+  /**
+   * The main category the Super Admin filed this cuisine under. The owner
+   * never creates cuisines; they only pick from these, grouped by this id.
+   */
+  mainCategoryId: string | null;
 }
 
 function mapCuisine(value: unknown): OwnerCuisineOption {
@@ -21,6 +26,7 @@ function mapCuisine(value: unknown): OwnerCuisineOption {
   const item = value as Record<string, unknown>;
   const imageCandidate = item.imageUrl ?? item.iconUrl ?? null;
   const displayOrder = item.displayOrder === undefined ? 0 : item.displayOrder;
+  const mainCategoryCandidate = item.mainCategoryId ?? null;
 
   if (
     !isUuid(item.id) ||
@@ -29,7 +35,8 @@ function mapCuisine(value: unknown): OwnerCuisineOption {
     (imageCandidate !== null && typeof imageCandidate !== 'string') ||
     typeof displayOrder !== 'number' ||
     !Number.isInteger(displayOrder) ||
-    typeof item.isActive !== 'boolean'
+    typeof item.isActive !== 'boolean' ||
+    (mainCategoryCandidate !== null && !isUuid(mainCategoryCandidate))
   ) {
     throw new ApiError('invalid-response', 'Cuisine item is missing required fields.');
   }
@@ -41,6 +48,7 @@ function mapCuisine(value: unknown): OwnerCuisineOption {
     imageUrl: typeof imageCandidate === 'string' && imageCandidate.trim() ? imageCandidate.trim() : null,
     displayOrder,
     isActive: item.isActive,
+    mainCategoryId: isUuid(mainCategoryCandidate) ? mainCategoryCandidate.trim() : null,
   };
 }
 
