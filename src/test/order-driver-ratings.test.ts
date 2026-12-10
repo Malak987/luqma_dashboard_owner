@@ -7,7 +7,6 @@ import { OrdersCubit } from '../features/orders/cubit/ordersCubit';
 import { instaPayPaymentState, type Order } from '../features/orders/domain/order';
 import {
   canAssignDeliveryDriver,
-  requiresDriverBeforeNextStatus,
   updateFailureMessage,
 } from '../features/orders/domain/orderStatus';
 import { ApiError } from '../lib/api/errors';
@@ -102,11 +101,13 @@ it('maps the assigned driver, customer phone and coordinates from an order paylo
   expect(order.longitude).toBe(31.69);
 });
 
-it('only allows driver assignment for Ready delivery orders', () => {
+it('only allows driver assignment after preparation of a delivery order', () => {
   expect(canAssignDeliveryDriver('ready', 'delivery')).toBe(true);
+  // A late assignment on an order already on its way is accepted too.
+  expect(canAssignDeliveryDriver('on_the_way', 'delivery')).toBe(true);
   expect(canAssignDeliveryDriver('preparing', 'delivery')).toBe(false);
   expect(canAssignDeliveryDriver('ready', 'pickup')).toBe(false);
-  expect(canAssignDeliveryDriver('on_the_way', 'delivery')).toBe(false);
+  expect(canAssignDeliveryDriver('delivered', 'delivery')).toBe(false);
 });
 
 it('assigns a driver through the repository and preserves the Ready status', async () => {
@@ -137,7 +138,7 @@ it('assigns a driver through the repository and preserves the Ready status', asy
   cubit.clearScope();
 });
 
-it('rejects inactive drivers, drivers of another store, and non-Ready orders before any request', async () => {
+it('rejects inactive drivers, drivers of another store, and pre-preparation orders before any request', async () => {
   const assignDriver = vi.fn();
   const cubit = new OrdersCubit({
     getOrders: vi.fn().mockResolvedValue(pageOf([readyOrder])),
@@ -297,7 +298,7 @@ it('rejects attaching a driver before the order is Ready', async () => {
   }
 });
 
-it('assigns the driver only at Ready, and never twice', async () => {
+it('assigns the driver after preparation, and never twice', async () => {
   const ready: Order = { ...readyOrder, status: 'ready', deliveryDriverId: undefined, deliveryDriver: undefined };
   const assignDriver = vi.fn().mockResolvedValue({ ...ready, deliveryDriverId: driverId });
   const cubit = new OrdersCubit({
@@ -414,19 +415,6 @@ it('shows the API rejection reason next to the localized failure message', () =>
   );
 });
 
-it('advances 0 → 1 → 2 → 3 without any driver, and only blocks 3 → 4', () => {
-  // The backend accepts the whole lifecycle up to Ready without a driver.
-  for (const status of ['pending', 'confirmed', 'preparing'] as const) {
-    expect(requiresDriverBeforeNextStatus(status, 'delivery', false)).toBe(false);
-  }
-  // Ready → On the way is the single transition that requires one.
-  expect(requiresDriverBeforeNextStatus('ready', 'delivery', false)).toBe(true);
-  expect(requiresDriverBeforeNextStatus('ready', 'delivery', true)).toBe(false);
-  // Pickup / dine-in never pass through "on the way".
-  expect(requiresDriverBeforeNextStatus('ready', 'pickup', false)).toBe(false);
-  expect(requiresDriverBeforeNextStatus('ready', 'dine_in', false)).toBe(false);
-});
-
 it('accepts a delivery order with no driver and reaches Ready step by step', async () => {
   let order: Order = { ...readyOrder, status: 'pending', deliveryDriverId: undefined, deliveryDriver: undefined };
   const updateOrderStatus = vi.fn(
@@ -460,10 +448,10 @@ it('accepts a delivery order with no driver and reaches Ready step by step', asy
     expect(call[4]).toBeUndefined();
   }
 
-  // Dispatching without a driver is refused locally with a precise reason.
-  expect(await cubit.updateStatus(order.id, 'on_the_way')).toBe(false);
-  expect((cubit.getState().updateError as ApiError).kind).toBe('order-rule');
-  expect(cubit.getState().orders[0].status).toBe('ready');
+  // Dispatching without a driver goes through: the API accepts a null id.
+  expect(await cubit.updateStatus(order.id, 'on_the_way')).toBe(true);
+  expect(cubit.getState().orders[0].status).toBe('on_the_way');
+  expect(updateOrderStatus.mock.calls.at(-1)?.[4]).toBeUndefined();
   cubit.clearScope();
 });
 

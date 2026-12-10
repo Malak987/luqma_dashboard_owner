@@ -54,9 +54,9 @@ import {
   ORDER_STATUS_FLOW,
   allowedOwnerStatuses,
   canAssignDeliveryDriver,
+  isTerminalOrderStatus,
   canUpdateOrderStatus,
   getNextOrderStatus,
-  requiresDriverBeforeNextStatus,
   type OrderStatus,
 } from './domain/orderStatus';
 import { OrderInvoice, OrderReceipt } from './OrderInvoice';
@@ -220,12 +220,6 @@ export function OrderDetailsPanel({
   const canUpdate = canUpdateOrderStatus(order.status);
   const steps = timelineSteps(order);
   const currentStepIndex = steps.indexOf(order.status);
-  // Ready → On the way (3 → 4) is the only step that needs a driver; the
-  // backend rejects it without `deliveryDriverId`, so the advance button stays
-  // disabled and points the Owner at the driver board.
-  const needsDriverBeforeDispatch =
-    nextStatus !== null &&
-    requiresDriverBeforeNextStatus(order.status, order.orderType, Boolean(order.deliveryDriverId));
   const selectedDriver = drivers?.find((driver) => driver.id === selectedDriverId) ?? null;
   const paymentKind = orderPaymentKind(order.paymentMethod);
   // InstaPay needs an explicit paid / not-paid signal for the cashier, right
@@ -279,10 +273,7 @@ export function OrderDetailsPanel({
           <Button
             size="sm"
             loading={updating}
-            disabled={needsDriverBeforeDispatch}
-            title={
-              needsDriverBeforeDispatch ? t('orders.driverBeforeDispatch') : undefined
-            }
+            disabled={updating}
             icon={<Check size={14} strokeWidth={2} aria-hidden="true" />}
             onClick={() => requestStatusUpdate(nextStatus)}
           >
@@ -429,9 +420,7 @@ export function OrderDetailsPanel({
 
       {!order.deliveryDriver &&
         order.orderType === 'delivery' &&
-        (order.status === 'pending' ||
-          order.status === 'confirmed' ||
-          order.status === 'preparing') && (
+        !isTerminalOrderStatus(order.status) && (
           <p className={styles.driverNote}>{t('orders.driverAtReadyNote')}</p>
         )}
 
@@ -537,8 +526,9 @@ export function OrderDetailsPanel({
                     void onAssignDriver(order.id, selectedDriver);
                   } else if (onUpdateStatus) {
                     // Fallback surface without an assign handler: re-send the
-                    // current Ready status together with the chosen driver.
-                    void onUpdateStatus(order.id, 'ready', selectedDriver);
+                    // current status together with the chosen driver, so the
+                    // assignment never moves the order on its own.
+                    void onUpdateStatus(order.id, order.status, selectedDriver);
                   }
                 }}
               >
@@ -985,9 +975,6 @@ export function OrderDetailsPanel({
       {onUpdateStatus && canUpdate && (
         <section className={styles.section}>
           <h3 className={styles.sectionTitle}>{t('orders.updateStatusTitle')}</h3>
-          {needsDriverBeforeDispatch && (
-            <p className={styles.driverNote}>{t('orders.driverBeforeDispatch')}</p>
-          )}
           <div className={styles.statusActions}>
             <Select
               label={t('orders.updateStatusLabel')}
@@ -1007,11 +994,7 @@ export function OrderDetailsPanel({
               variant="secondary"
               size="sm"
               loading={updating}
-              disabled={
-                selectedStatus === order.status ||
-                // A driver is only picked at Ready, so dispatch still needs one.
-                (selectedStatus === 'on_the_way' && !order.deliveryDriverId)
-              }
+              disabled={selectedStatus === order.status || updating}
               onClick={() => requestStatusUpdate(selectedStatus)}
             >
               {t('orders.applyStatus')}

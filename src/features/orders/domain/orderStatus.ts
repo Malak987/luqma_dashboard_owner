@@ -201,22 +201,21 @@ export function adaptMockOrderStatus(value: string): OrderStatus {
 }
 
 /**
- * Owner product rule: a driver is chosen **after the order is prepared**
- * (Ready, OrderStatus 3) — never while it is Pending (0), Confirmed (1), or
- * Preparing (2), and never once it is already moving.
- *
- * The assignment reuses PUT /api/Order/UpdateStatus/{id} with the current
- * Ready status plus `deliveryDriverId`, so assigning a driver never moves or
- * loses the order status.
+ * Verified backend behaviour (checked on the live server): `deliveryDriverId`
+ * is **optional** on PUT /api/Order/UpdateStatus/{id} for every transition,
+ * including Ready → On the way (3 → 4), where the API accepts a null id. A
+ * driver is therefore never a condition for changing the status; it is
+ * attached only when the Owner actually picks one.
  */
 export function canAssignDeliveryDriver(status: OrderStatus, type: OrderType): boolean {
-  return type === 'delivery' && status === 'ready';
+  // After preparation (Ready) and also while the order is already on its way,
+  // so a late assignment is still possible without touching the status.
+  return type === 'delivery' && (status === 'ready' || status === 'on_the_way');
 }
 
 /**
- * True while a delivery order still needs a driver picked, i.e. it has
- * reached the "prepared" step and none is assigned yet. The Owner cannot
- * dispatch it until a driver is chosen.
+ * True when the picker should offer this delivery order a driver: it is
+ * Ready (or already on its way) and none is assigned yet.
  */
 export function needsDeliveryDriver(
   status: OrderStatus,
@@ -224,23 +223,6 @@ export function needsDeliveryDriver(
   hasDriver: boolean,
 ): boolean {
   return canAssignDeliveryDriver(status, type) && !hasDriver;
-}
-
-/**
- * True when this transition is blocked because the order is about to go out
- * for delivery (Ready → On the way, 3 → 4) and no driver is assigned yet.
- *
- * This is the **only** point where a driver is mandatory: the backend accepts
- * 0 → 1 → 2 → 3 without a driver, and rejects the move to status 4 unless a
- * `deliveryDriverId` is attached. The dashboard mirrors that rule so the Owner
- * sees why the button is disabled instead of a raw API error.
- */
-export function requiresDriverBeforeNextStatus(
-  status: OrderStatus,
-  type: OrderType,
-  hasDriver: boolean,
-): boolean {
-  return type === 'delivery' && getNextOrderStatus(status, type) === 'on_the_way' && !hasDriver;
 }
 
 /**
