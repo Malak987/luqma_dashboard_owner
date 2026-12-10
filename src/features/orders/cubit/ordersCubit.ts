@@ -341,14 +341,27 @@ export class OrdersCubit {
       this.emit({ updateError: new ApiError('order-stale', 'Stale order status.') });
       return false;
     }
-    // The backend treats `deliveryDriverId` as optional on every transition
-    // (verified against the live server: 3 → 4 succeeds with a null driver),
-    // so a status change is never blocked here for lack of a driver. The id
-    // is only attached when the Owner picks one in the same action.
-    // Driver input is nonetheless refused where it makes no sense: the order
-    // must be Ready or already on its way, and still without a driver.
+    // Verified on the live API: Ready → On the way (3 → 4) is refused with
+    // 400 «يجب تعيين سائق التوصيل قبل خروج الطلب للتوصيل» unless a
+    // `deliveryDriverId` is attached, while 0 → 1 → 2 → 3 need none. Block
+    // the dispatch here with a precise message instead of letting it 400.
+    if (
+      status === 'on_the_way' &&
+      !current.deliveryDriverId &&
+      !driver
+    ) {
+      this.emit({
+        updateError: new ApiError(
+          'order-rule',
+          'A delivery driver must be selected before dispatching the order.',
+        ),
+      });
+      return false;
+    }
+    // Driver input is only accepted at Ready (the dispatch step) and only
+    // while no driver is assigned yet — never for Pending/Confirmed/Preparing.
     if (driver && !canAssignDeliveryDriver(current.status, current.orderType)) {
-      this.emit({ updateError: new ApiError('order-rule', 'Driver only after preparation.') });
+      this.emit({ updateError: new ApiError('order-rule', 'Driver only at Ready.') });
       return false;
     }
     if (driver && current.deliveryDriverId) {
@@ -428,10 +441,9 @@ export class OrdersCubit {
     }
     const current =
       this.state.orders.find((order) => order.id === id) ?? this.state.trackedOrders[id];
-    // Delivery only, after preparation (Ready or already on the way), and
-    // only while no driver is assigned yet.
+    // Ready only, delivery only, and only while no driver is assigned yet.
     if (!current || !needsDeliveryDriver(current.status, current.orderType, Boolean(current.deliveryDriverId))) {
-      this.emit({ updateError: new ApiError('order-rule', 'Driver only after preparation.') });
+      this.emit({ updateError: new ApiError('order-rule', 'Driver only at Ready.') });
       return false;
     }
     if (!driver.isActive) {

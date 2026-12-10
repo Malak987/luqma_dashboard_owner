@@ -222,17 +222,6 @@ function OrdersContent() {
     return ok;
   };
 
-  const handleAssignDriver = async (id: string, driver: DeliveryDriverData): Promise<boolean> => {
-    const ok = await cubit.assignDriver(id, driver);
-    toast(
-      ok
-        ? t('orders.driverAssignSuccess')
-        : updateFailureMessage(cubit.getState().updateError, 'orders.driverAssignError', t),
-      ok ? 'success' : 'error',
-    );
-    return ok;
-  };
-
   const isForbiddenError =
     state.error instanceof ApiError &&
     (state.error.kind === 'forbidden' || state.error.kind === 'ownership-unverified');
@@ -439,7 +428,6 @@ function OrdersContent() {
                 updating={state.updatingId === selectedOrder.id}
                 onClose={() => setOpenedOrder(null)}
                 onUpdateStatus={handleUpdateStatus}
-                onAssignDriver={handleAssignDriver}
               />
             </Panel>
           )}
