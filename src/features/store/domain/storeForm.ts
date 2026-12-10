@@ -172,66 +172,37 @@ export function resolveStoreCuisineSelection(
   };
 }
 
-/** One main category with the cuisines the Super Admin filed under it. */
+/** One main category with the cuisines fetched for it. */
 export interface CuisineGroup {
   mainCategoryId: string | null;
   cuisines: OwnerCuisineOption[];
 }
 
 /**
- * Groups the cuisine catalog by its main category so the owner can pick the
- * ones that describe their restaurant.
+ * Combines the store's own selection with the cuisines loaded for the chosen
+ * main category.
  *
- * - Cuisines filed under the selected main category come first.
- * - Cuisines with no (or an unknown) main category are grouped last under
- *   `mainCategoryId: null` and stay selectable — the catalog is owned by the
- *   Super Admin, so an unlinked cuisine must not disappear from the owner.
- * - `catalogMainCategoryIds` reports every category referenced by the catalog,
- *   which lets the UI warn when the store sits outside its cuisine catalog.
+ * The API does not echo `mainCategoryId` on a cuisine (verified live
+ * 2026-12-10) — the link is a **query filter** on
+ * `GET /api/Cuisine/GetAll?mainCategoryId=`. So the owner's screen asks the
+ * server for the category's cuisines and merges them with anything already
+ * selected from another category, which must stay visible (and uncheckable)
+ * instead of silently disappearing from the list.
  */
-export function groupCuisinesByMainCategory(
-  cuisines: OwnerCuisineOption[],
-  selectedMainCategoryId: string | null = null,
-): CuisineGroup[] {
-  const matchesSelected = (cuisine: OwnerCuisineOption) =>
-    selectedMainCategoryId !== null &&
-    cuisine.mainCategoryId !== null &&
-    normalizeLabel(cuisine.mainCategoryId) === normalizeLabel(selectedMainCategoryId);
-
-  const ordered = [...cuisines].sort((a, b) => {
-    const aSelected = matchesSelected(a);
-    const bSelected = matchesSelected(b);
-    if (aSelected !== bSelected) return aSelected ? -1 : 1;
-    if (a.displayOrder !== b.displayOrder) return a.displayOrder - b.displayOrder;
-    return a.nameAr.localeCompare(b.nameAr);
-  });
-
-  const groups: CuisineGroup[] = [];
-  for (const cuisine of ordered) {
-    const key = cuisine.mainCategoryId;
-    const last = groups[groups.length - 1];
-    if (last && last.mainCategoryId === key) {
-      last.cuisines.push(cuisine);
-    } else {
-      groups.push({ mainCategoryId: key, cuisines: [cuisine] });
-    }
-  }
-  return groups;
+export function mergeSelectedCuisines(
+  categoryCuisines: OwnerCuisineOption[],
+  selectedCuisines: OwnerCuisineOption[],
+): OwnerCuisineOption[] {
+  const seen = new Set(categoryCuisines.map((cuisine) => cuisine.id.toLowerCase()));
+  const extra = selectedCuisines.filter((cuisine) => !seen.has(cuisine.id.toLowerCase()));
+  return [...categoryCuisines, ...extra];
 }
 
-/** Whether every selected cuisine belongs to the selected main category. */
-export function cuisineSelectionMatchesMainCategory(
-  selectedIds: string[],
-  selectedMainCategoryId: string,
-  cuisines: OwnerCuisineOption[],
-): boolean {
-  if (!isUuid(selectedMainCategoryId)) return selectedIds.length === 0;
-  const target = normalizeLabel(selectedMainCategoryId);
-  return selectedIds.every((id) => {
-    const cuisine = cuisines.find((item) => normalizeLabel(item.id) === normalizeLabel(id));
-    // An unknown id or a cuisine without a category is not a proven mismatch.
-    if (!cuisine || cuisine.mainCategoryId === null) return true;
-    return normalizeLabel(cuisine.mainCategoryId) === target;
+/** Sorts a cuisine list by the Server's display order, then by name. */
+export function sortCuisines(cuisines: OwnerCuisineOption[]): OwnerCuisineOption[] {
+  return [...cuisines].sort((a, b) => {
+    if (a.displayOrder !== b.displayOrder) return a.displayOrder - b.displayOrder;
+    return a.nameAr.localeCompare(b.nameAr);
   });
 }
 

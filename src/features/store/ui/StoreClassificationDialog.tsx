@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, Tag, UtensilsCrossed } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Dialog } from '../../../components/ui/Dialog';
@@ -13,10 +13,10 @@ import { getMainCategories, type OwnerMainCategory } from '../../catalog/api/mai
 import {
   buildOwnerStoreUpdatePayload,
   createStoreFormValues,
-  cuisineSelectionMatchesMainCategory,
-  groupCuisinesByMainCategory,
+  mergeSelectedCuisines,
   resolveMainCategoryId,
   resolveStoreCuisineSelection,
+  sortCuisines,
 } from '../domain/storeForm';
 import { useStore } from '../session/context';
 import styles from './StoreClassificationDialog.module.css';
@@ -26,34 +26,35 @@ interface StoreClassificationDialogProps {
   onClose: () => void;
 }
 
-/** Catalog load state — categories and cuisines are fetched in parallel. */
-interface CatalogState {
-  categories: OwnerMainCategory[];
-  cuisines: OwnerCuisineOption[];
-}
-
-const EMPTY_CATALOG: CatalogState = { categories: [], cuisines: [] };
-
 /**
  * Lets the Owner say **which** restaurant they run, without ever creating
  * catalog data.
  *
  * Luqma staff (Super Admin) own `MainCategory` and `Cuisine`; the owner only
- * picks a main category and the cuisines filed under it. The choice is saved
- * through the already-verified `PUT /api/Store/Update/{id}` payload
- * (`mainCategoryId` + `cuisineIds`), never through the admin catalog endpoints.
+ * picks a main category and the cuisines filed under it. Cuisines are fetched
+ * per category with `GET /api/Cuisine/GetAll?onlyActive=&mainCategoryId=` — the
+ * category link is a query filter, not a field on the cuisine payload. The
+ * choice is saved through the already-verified
+ * `PUT /api/Store/Update/{id}` (`mainCategoryId` + `cuisineIds`), never through
+ * the admin catalog endpoints.
  */
 export function StoreClassificationDialog({ open, onClose }: StoreClassificationDialogProps) {
   const { t, locale } = useI18n();
   const { toast } = useToast();
   const { store, saving, saveError, updateStore, clearSaveError } = useStore();
 
-  const [catalog, setCatalog] = useState<CatalogState>(EMPTY_CATALOG);
-  const [loading, setLoading] = useState(true);
+  const [categories, setCategories] = useState<OwnerMainCategory[]>([]);
+  /** Cuisines returned for the currently selected main category. */
+  const [categoryCuisines, setCategoryCuisines] = useState<OwnerCuisineOption[]>([]);
+  /** Cuisines that are selected but came from another category — kept visible. */
+  const [retainedSelections, setRetainedSelections] = useState<OwnerCuisineOption[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [cuisinesLoading, setCuisinesLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [mainCategoryId, setMainCategoryId] = useState('');
   const [selectedCuisineIds, setSelectedCuisineIds] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
+  const categoryRequestId = useRef(0);
 
   const mainCategoryName = (category: OwnerMainCategory) =>
     locale === 'ar' ? category.nameAr || category.nameEn : category.nameEn || category.nameAr;
@@ -61,70 +62,103 @@ export function StoreClassificationDialog({ open, onClose }: StoreClassification
   const cuisineName = (cuisine: OwnerCuisineOption) =>
     locale === 'ar' ? cuisine.nameAr || cuisine.nameEn : cuisine.nameEn || cuisine.nameAr;
 
-  // Seed the dialog from the store's current classification once per opening.
-  useEffect(() => {
-    if (!open || !store) return;
-    setMainCategoryId(resolveMainCategoryId(store, catalog.categories));
-    setSelectedCuisineIds(resolveStoreCuisineSelection(store, catalog.cuisines).ids);
-    setFormError(null);
-  }, [open, store, catalog]);
-
-  // Load both catalogs in parallel; failures never block the dialog forever.
+  // Load the main categories once per opening (they are the owner's entry point).
   useEffect(() => {
     if (!open) return;
     let active = true;
-    setLoading(true);
+    setCategoriesLoading(true);
     setLoadError(false);
-    Promise.all([getMainCategories(true), getCuisines(true)])
-      .then(([categories, cuisines]) => {
-        if (!active) return;
-        setCatalog({ categories, cuisines });
-      })
-      .catch((caught) => {
-        if (!active) return;
-        // A 400 on `onlyActive` means the filter is unsupported; retry the
-        // plain listing once instead of hiding the catalog from the owner.
-        if (caught instanceof ApiError && caught.status === 400) {
-          return Promise.all([getMainCategories(false), getCuisines(false)])
-            .then(([categories, cuisines]) => {
-              if (active) setCatalog({ categories, cuisines });
-            })
-            .catch(() => {
-              if (active) setLoadError(true);
-            });
-        }
-        setLoadError(true);
-      })
+    const load = (onlyActive: boolean) =>
+      getMainCategories(onlyActive).then((list) => {
+        if (active) setCategories(list);
+      });
+    load(true)
+      .catch(() =>
+        // A 400 on `onlyActive` means the filter is unsupported — retry unfiltered
+        // instead of hiding the catalog from the owner.
+        load(false).catch(() => {
+          if (active) setLoadError(true);
+        }),
+      )
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setCategoriesLoading(false);
       });
     return () => {
       active = false;
     };
   }, [open]);
 
-  const groups = useMemo(
-    () => groupCuisinesByMainCategory(catalog.cuisines, mainCategoryId || null),
-    [catalog.cuisines, mainCategoryId],
+  // Seed the dialog from the store's current classification.
+  useEffect(() => {
+    if (!open || !store) return;
+    setMainCategoryId(resolveMainCategoryId(store, categories));
+    setSelectedCuisineIds(resolveStoreCuisineSelection(store, categoryCuisines).ids);
+    setFormError(null);
+  }, [open, store, categories, categoryCuisines]);
+
+  // Fetch the cuisines of the selected category from the server.
+  useEffect(() => {
+    if (!open || !isUuid(mainCategoryId)) {
+      setCategoryCuisines([]);
+      return;
+    }
+    const requestId = ++categoryRequestId.current;
+    let active = true;
+    setCuisinesLoading(true);
+    const load = (onlyActive: boolean) =>
+      getCuisines(onlyActive, undefined, mainCategoryId).then((list) => {
+        if (!active || requestId !== categoryRequestId.current) return;
+        setCategoryCuisines(sortCuisines(list));
+        if (!onlyActive) return;
+      });
+    load(true)
+      .catch(() =>
+        load(false).catch(() => {
+          if (active && requestId === categoryRequestId.current) setCategoryCuisines([]);
+        }),
+      )
+      .finally(() => {
+        if (active && requestId === categoryRequestId.current) setCuisinesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, mainCategoryId]);
+
+  /**
+   * Everything the owner can see and toggle now: the selected category's
+   * cuisines plus any selection kept from another category.
+   */
+  const visibleCuisines = useMemo(
+    () => mergeSelectedCuisines(categoryCuisines, retainedSelections),
+    [categoryCuisines, retainedSelections],
   );
 
-  /** Cuisines the owner may pick right now: the selected category's, or all. */
-  const visibleGroups = useMemo(() => {
-    if (mainCategoryId === '') return groups;
-    const target = mainCategoryId.toLowerCase();
-    const matching = groups.filter(
-      (group) => group.mainCategoryId !== null && group.mainCategoryId.toLowerCase() === target,
-    );
-    // Show unlinked cuisines too — they are valid picks, just unfiled.
-    const unlinked = groups.filter((group) => group.mainCategoryId === null);
-    return [...matching, ...unlinked];
-  }, [groups, mainCategoryId]);
+  const retainedIds = useMemo(
+    () => new Set(retainedSelections.map((cuisine) => cuisine.id.toLowerCase())),
+    [retainedSelections],
+  );
 
-  const toggleCuisine = (id: string) => {
+  const toggleCuisine = (cuisine: OwnerCuisineOption) => {
     setFormError(null);
     setSelectedCuisineIds((current) =>
-      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+      current.includes(cuisine.id)
+        ? current.filter((item) => item !== cuisine.id)
+        : [...current, cuisine.id],
     );
+  };
+
+  /**
+   * Choosing a new category replaces the selection with that category's
+   * cuisines: keeping a cuisine from another category would produce an
+   * inconsistent store record the backend cannot place.
+   */
+  const changeMainCategory = (nextId: string) => {
+    setMainCategoryId(nextId);
+    setSelectedCuisineIds([]);
+    setRetainedSelections([]);
+    setCategoryCuisines([]);
+    setFormError(null);
   };
 
   const save = async () => {
@@ -137,15 +171,11 @@ export function StoreClassificationDialog({ open, onClose }: StoreClassification
       setFormError(t('store.classificationCuisinesRequired'));
       return;
     }
-    if (!cuisineSelectionMatchesMainCategory(selectedCuisineIds, mainCategoryId, catalog.cuisines)) {
-      setFormError(t('store.classificationMixError'));
-      return;
-    }
 
     // Build the full verified payload from the store's current state so nothing
     // else (name, hours, fees, coordinates, images) is changed by this dialog.
     const values = {
-      ...createStoreFormValues(store, catalog.categories, catalog.cuisines),
+      ...createStoreFormValues(store, categories, visibleCuisines),
       mainCategoryId,
       cuisineIds: selectedCuisineIds,
     };
@@ -173,6 +203,9 @@ export function StoreClassificationDialog({ open, onClose }: StoreClassification
         .filter((part): part is string => Boolean(part && part.trim()))
         .join(' · ')
     : '';
+
+  const loading = categoriesLoading;
+  const nothingToPick = !cuisinesLoading && visibleCuisines.length === 0;
 
   return (
     <Dialog
@@ -223,11 +256,8 @@ export function StoreClassificationDialog({ open, onClose }: StoreClassification
               hideLabel
               required
               value={mainCategoryId}
-              onChange={(event) => {
-                setMainCategoryId(event.target.value);
-                setFormError(null);
-              }}
-              options={catalog.categories.map((category) => ({
+              onChange={(event) => changeMainCategory(event.target.value)}
+              options={categories.map((category) => ({
                 value: category.id,
                 label: mainCategoryName(category),
               }))}
@@ -244,48 +274,43 @@ export function StoreClassificationDialog({ open, onClose }: StoreClassification
             </div>
             <p className={styles.hint}>{t('store.classificationCuisinesHint')}</p>
 
-            {visibleGroups.length === 0 ? (
+            {cuisinesLoading ? (
+              <p className={styles.state} aria-busy="true">
+                {t('store.classificationLoading')}
+              </p>
+            ) : nothingToPick ? (
               <p className={styles.state}>{t('store.classificationNoCuisines')}</p>
             ) : (
-              visibleGroups.map((group) => {
-                const category = catalog.categories.find(
-                  (item) => item.id === group.mainCategoryId,
-                );
-                return (
-                  <div className={styles.group} key={group.mainCategoryId ?? 'unlinked'}>
-                    <p className={styles.groupTitle}>
-                      {category ? mainCategoryName(category) : t('store.classificationOtherGroup')}
-                    </p>
-                    <div className={styles.chips}>
-                      {group.cuisines.map((cuisine) => {
-                        const selected = selectedCuisineIds.includes(cuisine.id);
-                        return (
-                          <button
-                            type="button"
-                            key={cuisine.id}
-                            aria-pressed={selected}
-                            data-selected={selected || undefined}
-                            className={styles.chip}
-                            onClick={() => toggleCuisine(cuisine.id)}
-                          >
-                            {cuisine.imageUrl && (
-                              <img
-                                className={styles.chipImage}
-                                src={cuisine.imageUrl}
-                                alt=""
-                                loading="lazy"
-                                referrerPolicy="no-referrer"
-                              />
-                            )}
-                            <span>{cuisineName(cuisine)}</span>
-                            {selected && <Check size={13} strokeWidth={2.6} aria-hidden="true" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })
+              <div className={styles.chips}>
+                {visibleCuisines.map((cuisine) => {
+                  const selected = selectedCuisineIds.includes(cuisine.id);
+                  const retained = retainedIds.has(cuisine.id.toLowerCase());
+                  return (
+                    <button
+                      type="button"
+                      key={cuisine.id}
+                      aria-pressed={selected}
+                      data-selected={selected || undefined}
+                      data-retained={retained || undefined}
+                      className={styles.chip}
+                      title={retained ? t('store.classificationRetained') : undefined}
+                      onClick={() => toggleCuisine(cuisine)}
+                    >
+                      {cuisine.imageUrl && (
+                        <img
+                          className={styles.chipImage}
+                          src={cuisine.imageUrl}
+                          alt=""
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                        />
+                      )}
+                      <span>{cuisineName(cuisine)}</span>
+                      {selected && <Check size={13} strokeWidth={2.6} aria-hidden="true" />}
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </section>
 

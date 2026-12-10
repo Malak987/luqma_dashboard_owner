@@ -11,11 +11,6 @@ export interface OwnerCuisineOption {
   imageUrl: string | null;
   displayOrder: number;
   isActive: boolean;
-  /**
-   * The main category the Super Admin filed this cuisine under. The owner
-   * never creates cuisines; they only pick from these, grouped by this id.
-   */
-  mainCategoryId: string | null;
 }
 
 function mapCuisine(value: unknown): OwnerCuisineOption {
@@ -26,7 +21,6 @@ function mapCuisine(value: unknown): OwnerCuisineOption {
   const item = value as Record<string, unknown>;
   const imageCandidate = item.imageUrl ?? item.iconUrl ?? null;
   const displayOrder = item.displayOrder === undefined ? 0 : item.displayOrder;
-  const mainCategoryCandidate = item.mainCategoryId ?? null;
 
   if (
     !isUuid(item.id) ||
@@ -35,8 +29,7 @@ function mapCuisine(value: unknown): OwnerCuisineOption {
     (imageCandidate !== null && typeof imageCandidate !== 'string') ||
     typeof displayOrder !== 'number' ||
     !Number.isInteger(displayOrder) ||
-    typeof item.isActive !== 'boolean' ||
-    (mainCategoryCandidate !== null && !isUuid(mainCategoryCandidate))
+    typeof item.isActive !== 'boolean'
   ) {
     throw new ApiError('invalid-response', 'Cuisine item is missing required fields.');
   }
@@ -48,19 +41,30 @@ function mapCuisine(value: unknown): OwnerCuisineOption {
     imageUrl: typeof imageCandidate === 'string' && imageCandidate.trim() ? imageCandidate.trim() : null,
     displayOrder,
     isActive: item.isActive,
-    mainCategoryId: isUuid(mainCategoryCandidate) ? mainCategoryCandidate.trim() : null,
   };
 }
 
 /**
- * GET /api/Cuisine/GetAll?onlyActive=true — read-only lookup used by the
- * Store Details form to display localized cuisine names without exposing IDs.
+ * GET /api/Cuisine/GetAll?onlyActive=&mainCategoryId= — read-only lookup.
+ *
+ * The cuisine->main-category link is a **query filter**, not a field in the
+ * payload (verified live 2026-12-10): the response items are only
+ * `{id, nameAr, nameEn, imageUrl, displayOrder, isActive}`. Pass
+ * `mainCategoryId` to fetch just the cuisines the Super Admin filed under that
+ * category; omit it to get the whole catalog.
  */
 export async function getCuisines(
   onlyActive = true,
   signal?: AbortSignal,
+  mainCategoryId?: string | null,
 ): Promise<OwnerCuisineOption[]> {
   const query = new URLSearchParams({ onlyActive: String(onlyActive) });
+  if (mainCategoryId !== undefined && mainCategoryId !== null && mainCategoryId !== '') {
+    if (!isUuid(mainCategoryId)) {
+      throw new ApiError('invalid-request', 'Main category ID must be a valid UUID.');
+    }
+    query.set('mainCategoryId', mainCategoryId.trim());
+  }
   const response = await apiRequest<CuisineResponse>(
     `/api/Cuisine/GetAll?${query.toString()}`,
     { signal },

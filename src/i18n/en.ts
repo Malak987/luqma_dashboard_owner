@@ -533,6 +533,7 @@ export const en = {
   'store.classificationCuisinesRequired': 'Pick at least one cuisine.',
   'store.classificationNoCuisines': 'No cuisines under this category — pick another category.',
   'store.classificationOtherGroup': 'Uncategorised cuisines',
+  'store.classificationRetained': 'Selected under another category — kept until you change it.',
   'store.classificationMixError': 'A selected cuisine does not belong to the chosen main category.',
   'store.classificationLoading': 'Loading categories and cuisines…',
   'store.classificationLoadError': 'Could not load categories or cuisines. Try again.',
