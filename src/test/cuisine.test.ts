@@ -87,59 +87,52 @@ describe('Cuisine read-only service', () => {
   });
 });
 
-it('parses mainCategoryId so the owner can group cuisines under their category', async () => {
+it('filters cuisines by mainCategoryId through the query string, not the payload', async () => {
   vi.stubGlobal('fetch', fetchMock);
   configureApiAuth({ getToken: () => 'owner-token' });
-  const mainCategoryId = '3fa85f64-5717-4562-b3fc-2c963f66afa6';
+  const mainCategoryId = '6f1c7b8e-1a2b-4c3d-8e4f-000000000001';
 
+  // Live shape (2026-12-10): items carry no mainCategoryId — the link is a filter.
   fetchMock.mockResolvedValueOnce(
     response({
       isSucceeded: true,
       data: [
         {
-          id: 'a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c55',
+          id: '7a2d4c31-5b6e-4f80-9c11-000000000001',
           nameAr: 'مشويات',
-          nameEn: 'Grills',
+          nameEn: 'Grill',
           imageUrl: null,
           displayOrder: 1,
-          isActive: true,
-          mainCategoryId,
-        },
-        {
-          id: 'b1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c56',
-          nameAr: 'بحري',
-          nameEn: 'Seafood',
-          imageUrl: null,
-          displayOrder: 2,
           isActive: true,
         },
       ],
     }),
   );
 
-  const cuisines = await getCuisines(true);
-  expect(cuisines[0].mainCategoryId).toBe(mainCategoryId);
-  // A cuisine without a category is not dropped from the owner's catalog.
-  expect(cuisines[1].mainCategoryId).toBeNull();
-  expect(cuisines).toHaveLength(2);
+  const cuisines = await getCuisines(false, undefined, mainCategoryId);
+  const url = new URL((fetchMock.mock.calls[0] as unknown as [string])[0]);
+  expect(url.pathname).toBe('/api/Cuisine/GetAll');
+  expect(url.searchParams.get('onlyActive')).toBe('false');
+  expect(url.searchParams.get('mainCategoryId')).toBe(mainCategoryId);
+  expect(cuisines).toHaveLength(1);
 });
 
-it('rejects a cuisine whose mainCategoryId is not a UUID', async () => {
+it('omits mainCategoryId from the query when no category is chosen', async () => {
   vi.stubGlobal('fetch', fetchMock);
   configureApiAuth({ getToken: () => 'owner-token' });
-  fetchMock.mockResolvedValueOnce(
-    response({
-      isSucceeded: true,
-      data: [{
-        id: 'a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c55',
-        nameAr: 'مشويات',
-        nameEn: 'Grills',
-        imageUrl: null,
-        displayOrder: 1,
-        isActive: true,
-        mainCategoryId: 'not-a-uuid',
-      }],
-    }),
-  );
-  await expect(getCuisines(true)).rejects.toMatchObject({ kind: 'invalid-response' });
+  fetchMock.mockResolvedValueOnce(response({ isSucceeded: true, data: [] }));
+
+  await getCuisines(true);
+  const url = new URL((fetchMock.mock.calls[0] as unknown as [string])[0]);
+  expect(url.searchParams.has('mainCategoryId')).toBe(false);
+});
+
+it('rejects a non-UUID mainCategoryId before touching the network', async () => {
+  vi.stubGlobal('fetch', fetchMock);
+  configureApiAuth({ getToken: () => 'owner-token' });
+
+  await expect(getCuisines(true, undefined, 'not-a-uuid')).rejects.toMatchObject({
+    kind: 'invalid-request',
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
 });

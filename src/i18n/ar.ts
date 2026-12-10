@@ -528,6 +528,7 @@ export const ar: Dictionary = {
   'store.classificationCuisinesRequired': 'اختار فئة واحدة على الأقل.',
   'store.classificationNoCuisines': 'مفيش فئات متاحة تحت الكاتيجوري دي — اختار كاتيجوري تانية.',
   'store.classificationOtherGroup': 'فئات غير مصنّفة',
+  'store.classificationRetained': 'فئة مختارة من كاتيجوري تانية — هتفضل محفوظة لحد ما تتغيّر.',
   'store.classificationMixError': 'في فئة مختارة مش تابعة للكاتيجوري الرئيسية المختارة.',
   'store.classificationLoading': 'جارٍ تحميل الكاتيجوريات والفئات…',
   'store.classificationLoadError': 'تعذّر تحميل الكاتيجوريات أو الفئات. حاول مرة أخرى.',
