@@ -13,6 +13,8 @@ import { mapOwnerStore, type OwnerStore } from '../features/store/domain/store';
 import {
   buildOwnerStoreUpdatePayload,
   createStoreFormValues,
+  cuisineSelectionMatchesMainCategory,
+  groupCuisinesByMainCategory,
   isStoreFormDirty,
   resolveStoreCuisineSelection,
   toApiTimeValue,
@@ -58,6 +60,7 @@ const availableCuisines: OwnerCuisineOption[] = [
     imageUrl: null,
     displayOrder: 1,
     isActive: true,
+    mainCategoryId: mainCategoryId,
   },
   {
     id: cuisineTwoId,
@@ -66,6 +69,7 @@ const availableCuisines: OwnerCuisineOption[] = [
     imageUrl: null,
     displayOrder: 2,
     isActive: true,
+    mainCategoryId: mainCategoryId,
   },
 ];
 
@@ -412,4 +416,65 @@ describe('Store update payload integrity and coordinate/association preservation
     expect(failedRefresh).not.toHaveBeenCalled();
     expect(payload.nameEn).toBe('Nile Grill House');
   });
+});
+
+it('groups the cuisine catalog by main category and keeps unfiled cuisines selectable', () => {
+  const italian = 'aa11bb22-cc33-4d44-8e55-ff6677889900';
+  const unlinked = 'bb11cc22-dd33-4e44-8f55-aa6677889901';
+  const cuisines: OwnerCuisineOption[] = [
+    { ...availableCuisines[0], displayOrder: 2 },
+    { ...availableCuisines[1], mainCategoryId: italian, displayOrder: 1 },
+    { ...availableCuisines[0], id: unlinked, nameAr: 'بحري', nameEn: 'Seafood', mainCategoryId: null, displayOrder: 0 },
+  ];
+
+  const groups = groupCuisinesByMainCategory(cuisines);
+  const keys = groups.map((group) => group.mainCategoryId);
+  // Unfiled cuisines keep their own (null) group instead of disappearing.
+  expect(keys).toContain(null);
+  expect(keys).toContain(italian);
+  expect(keys).toContain(mainCategoryId);
+
+  // Cuisines filed under the selected category come first.
+  const filtered = groupCuisinesByMainCategory(cuisines, mainCategoryId);
+  expect(filtered[0].mainCategoryId).toBe(mainCategoryId);
+});
+
+it('rejects a cuisine selection that mixes main categories', () => {
+  const italian = 'aa11bb22-cc33-4d44-8e55-ff6677889900';
+  const cuisines: OwnerCuisineOption[] = [
+    { ...availableCuisines[0], mainCategoryId: mainCategoryId },
+    { ...availableCuisines[1], mainCategoryId: italian },
+  ];
+
+  expect(
+    cuisineSelectionMatchesMainCategory([availableCuisines[0].id], mainCategoryId, cuisines),
+  ).toBe(true);
+  expect(
+    cuisineSelectionMatchesMainCategory([availableCuisines[1].id], mainCategoryId, cuisines),
+  ).toBe(false);
+  // Unknown ids and unfiled cuisines are not proven mismatches.
+  expect(cuisineSelectionMatchesMainCategory(['ffffffff-1111-4222-8333-444455556666'], mainCategoryId, cuisines)).toBe(true);
+});
+
+it('saves only the classification fields through the verified Store update payload', () => {
+  const store = createSampleStore();
+  const values = {
+    ...createStoreFormValues(store, mainCategories, availableCuisines),
+    mainCategoryId,
+    cuisineIds: [cuisineOneId, cuisineTwoId],
+  };
+  const payload = buildOwnerStoreUpdatePayload(store, values, {
+    cuisinesEditable: true,
+    cuisinesDirty: true,
+  });
+
+  expect(payload.mainCategoryId).toBe(mainCategoryId);
+  expect(payload.cuisineIds).toEqual([cuisineOneId, cuisineTwoId]);
+  // The classification dialog must never touch identity, password or activation.
+  expect(payload).not.toHaveProperty('ownerId');
+  expect(payload).not.toHaveProperty('ownerPassword');
+  expect(payload).not.toHaveProperty('isActive');
+  // Everything else is preserved from the store.
+  expect(payload.nameAr).toBe(store.nameAr);
+  expect(payload.deliveryFee).toBe(store.deliveryFee);
 });
