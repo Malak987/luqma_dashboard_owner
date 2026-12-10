@@ -9,8 +9,6 @@ import {
 } from '../../store/domain/ownership';
 import type { Order, OrderLine } from '../domain/order';
 import {
-  isOrderStatus,
-  isTerminalOrderStatus,
   orderStatusToInt,
   orderTypeToInt,
   parseOrderStatus,
@@ -549,12 +547,12 @@ export async function updateOrderStatus(
 }
 
 /**
- * Assigns one of the restaurant's own delivery drivers to a delivery order
- * through the same verified endpoint: PUT /api/Order/UpdateStatus/{id} with
- * `{ status: <current status int>, deliveryDriverId }`. Sending the current
- * status preserves the order status (Ready = 3 or already On the way = 4);
- * the backend remains the authority for driver/store ownership and driver
- * availability, and its confirmed response is what gets displayed.
+ * Assigns one of the restaurant's own delivery drivers to a Ready delivery
+ * order through the same verified endpoint: PUT /api/Order/UpdateStatus/{id}
+ * with `{ status: <current status int — Ready = 3>, deliveryDriverId }`.
+ * Sending the current status preserves the order status; the backend remains
+ * the authority for driver/store ownership, driver availability, and the
+ * Ready-state rule, and its confirmed response is what gets displayed.
  */
 export async function assignOrderDriver(
   scope: OwnerStoreScope | null | undefined,
@@ -565,8 +563,8 @@ export async function assignOrderDriver(
 ): Promise<Order> {
   const verifiedScope = requireOwnerStoreScope(scope);
   const verifiedId = requireOrderId(id);
-  if (!isOrderStatus(currentStatus) || isTerminalOrderStatus(currentStatus)) {
-    throw invalidOrderRequest('A delivery driver can only be assigned to a running order.');
+  if (currentStatus !== 'ready') {
+    throw invalidOrderRequest('A delivery driver can only be assigned to a Ready order.');
   }
   const body = serializeUpdateOrderStatusRequest(currentStatus, deliveryDriverId);
   const response = await apiRequest<unknown>(`/api/Order/UpdateStatus/${verifiedId}`, {

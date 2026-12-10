@@ -201,21 +201,22 @@ export function adaptMockOrderStatus(value: string): OrderStatus {
 }
 
 /**
- * Verified backend behaviour (checked on the live server): `deliveryDriverId`
- * is **optional** on PUT /api/Order/UpdateStatus/{id} for every transition,
- * including Ready → On the way (3 → 4), where the API accepts a null id. A
- * driver is therefore never a condition for changing the status; it is
- * attached only when the Owner actually picks one.
+ * Verified on the live server (2026-12-10): a driver is chosen after the
+ * order is prepared. Moving Ready → On the way (3 → 4) with
+ * `deliveryDriverId: null` is rejected with 400 «يجب تعيين سائق التوصيل قبل
+ * خروج الطلب للتوصيل», while the same request carrying a driver id returns
+ * 200 and attaches that driver to the order.
+ *
+ * So the picker belongs to the dispatch step: the Owner selects a driver and
+ * that single action sends `{ status: 4, deliveryDriverId }`.
  */
 export function canAssignDeliveryDriver(status: OrderStatus, type: OrderType): boolean {
-  // After preparation (Ready) and also while the order is already on its way,
-  // so a late assignment is still possible without touching the status.
-  return type === 'delivery' && (status === 'ready' || status === 'on_the_way');
+  return type === 'delivery' && status === 'ready';
 }
 
 /**
- * True when the picker should offer this delivery order a driver: it is
- * Ready (or already on its way) and none is assigned yet.
+ * True while a Ready delivery order still needs a driver picked before it can
+ * go out (dispatch = status 4).
  */
 export function needsDeliveryDriver(
   status: OrderStatus,
@@ -223,6 +224,22 @@ export function needsDeliveryDriver(
   hasDriver: boolean,
 ): boolean {
   return canAssignDeliveryDriver(status, type) && !hasDriver;
+}
+
+/**
+ * True when this transition is blocked because the order is about to go out
+ * for delivery (Ready → On the way, 3 → 4) and no driver is assigned yet.
+ *
+ * This is the **only** point where a driver is mandatory: the backend accepts
+ * 0 → 1 → 2 → 3 without a driver but rejects status 4 unless a
+ * `deliveryDriverId` is attached (verified against the live API).
+ */
+export function requiresDriverBeforeNextStatus(
+  status: OrderStatus,
+  type: OrderType,
+  hasDriver: boolean,
+): boolean {
+  return type === 'delivery' && getNextOrderStatus(status, type) === 'on_the_way' && !hasDriver;
 }
 
 /**

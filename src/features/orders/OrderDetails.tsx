@@ -54,9 +54,9 @@ import {
   ORDER_STATUS_FLOW,
   allowedOwnerStatuses,
   canAssignDeliveryDriver,
-  isTerminalOrderStatus,
   canUpdateOrderStatus,
   getNextOrderStatus,
+  requiresDriverBeforeNextStatus,
   type OrderStatus,
 } from './domain/orderStatus';
 import { OrderInvoice, OrderReceipt } from './OrderInvoice';
@@ -77,7 +77,6 @@ export interface OrderDetailsProps {
     status: OrderStatus,
     driver?: DeliveryDriverData,
   ) => Promise<boolean>;
-  onAssignDriver?: (id: string, driver: DeliveryDriverData) => Promise<boolean>;
 }
 
 const ORDER_TYPE_LABEL_KEY: Record<Order['orderType'], 'orders.typeDelivery' | 'orders.typePickup' | 'orders.typeDineIn'> = {
@@ -111,7 +110,6 @@ export function OrderDetailsPanel({
   previewMinutesAgo,
   onClose,
   onUpdateStatus,
-  onAssignDriver,
 }: OrderDetailsProps) {
   const { t, locale } = useI18n();
   const { scope } = useStore();
@@ -144,7 +142,7 @@ export function OrderDetailsPanel({
   // Driver selection happens only once the order is prepared (Ready = 3):
   // Pending/Confirmed/Preparing are rejected by the domain rule.
   const assignable = canAssignDeliveryDriver(order.status, order.orderType) && !order.deliveryDriverId;
-  const showDriverPicker = Boolean(assignable && (onAssignDriver || onUpdateStatus));
+  const showDriverPicker = Boolean(assignable && onUpdateStatus);
 
   useEffect(() => {
     setSelectedStatus(orderStatus);
@@ -221,6 +219,12 @@ export function OrderDetailsPanel({
   const steps = timelineSteps(order);
   const currentStepIndex = steps.indexOf(order.status);
   const selectedDriver = drivers?.find((driver) => driver.id === selectedDriverId) ?? null;
+  // Ready → On the way (3 → 4) is the only step the backend refuses without a
+  // driver (live API: 400 «يجب تعيين سائق التوصيل قبل خروج الطلب للتوصيل»),
+  // so dispatch stays disabled until a driver is picked in the same action.
+  const needsDriverBeforeDispatch =
+    nextStatus !== null &&
+    requiresDriverBeforeNextStatus(order.status, order.orderType, Boolean(order.deliveryDriverId));
   const paymentKind = orderPaymentKind(order.paymentMethod);
   // InstaPay needs an explicit paid / not-paid signal for the cashier, right
   // next to the method name — the order payload is the only source of truth.
@@ -273,7 +277,8 @@ export function OrderDetailsPanel({
           <Button
             size="sm"
             loading={updating}
-            disabled={updating}
+            disabled={updating || needsDriverBeforeDispatch}
+            title={needsDriverBeforeDispatch ? t('orders.driverBeforeDispatch') : undefined}
             icon={<Check size={14} strokeWidth={2} aria-hidden="true" />}
             onClick={() => requestStatusUpdate(nextStatus)}
           >
@@ -420,7 +425,9 @@ export function OrderDetailsPanel({
 
       {!order.deliveryDriver &&
         order.orderType === 'delivery' &&
-        !isTerminalOrderStatus(order.status) && (
+        (order.status === 'pending' ||
+          order.status === 'confirmed' ||
+          order.status === 'preparing') && (
           <p className={styles.driverNote}>{t('orders.driverAtReadyNote')}</p>
         )}
 
@@ -518,21 +525,16 @@ export function OrderDetailsPanel({
               <Button
                 size="sm"
                 loading={updating}
-                disabled={!selectedDriver}
+                disabled={!selectedDriver || updating}
                 icon={<Bike size={15} strokeWidth={1.9} aria-hidden="true" />}
                 onClick={() => {
                   if (!selectedDriver) return;
-                  if (onAssignDriver) {
-                    void onAssignDriver(order.id, selectedDriver);
-                  } else if (onUpdateStatus) {
-                    // Fallback surface without an assign handler: re-send the
-                    // current status together with the chosen driver, so the
-                    // assignment never moves the order on its own.
-                    void onUpdateStatus(order.id, order.status, selectedDriver);
-                  }
+                  // Dispatch: the backend only accepts Ready → On the way when
+                  // the chosen driver travels with the same request.
+                  void onUpdateStatus?.(order.id, 'on_the_way', selectedDriver);
                 }}
               >
-                {t('orders.driverAssign')}
+                {t('orders.driverDispatch')}
               </Button>
             </>
           )}
@@ -975,6 +977,9 @@ export function OrderDetailsPanel({
       {onUpdateStatus && canUpdate && (
         <section className={styles.section}>
           <h3 className={styles.sectionTitle}>{t('orders.updateStatusTitle')}</h3>
+          {needsDriverBeforeDispatch && (
+            <p className={styles.driverNote}>{t('orders.driverBeforeDispatch')}</p>
+          )}
           <div className={styles.statusActions}>
             <Select
               label={t('orders.updateStatusLabel')}
@@ -994,7 +999,13 @@ export function OrderDetailsPanel({
               variant="secondary"
               size="sm"
               loading={updating}
-              disabled={selectedStatus === order.status || updating}
+              disabled={
+                selectedStatus === order.status ||
+                updating ||
+                // Dispatch (3 → 4) needs a driver; it is attached by the
+                // driver board below (or by the advance action).
+                (selectedStatus === 'on_the_way' && !order.deliveryDriverId)
+              }
               onClick={() => requestStatusUpdate(selectedStatus)}
             >
               {t('orders.applyStatus')}
