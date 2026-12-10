@@ -491,6 +491,58 @@ it('dispatches Ready → On the way by sending the selected driver in the same r
   cubit.clearScope();
 });
 
+it('finishes and cancels a dispatched order without resending the driver', async () => {
+  // The driver travels with 3 → 4 only; the terminal steps are plain updates.
+  const onTheWay: Order = {
+    ...readyOrder,
+    status: 'on_the_way',
+    deliveryDriverId: driverId,
+    deliveryDriver: {
+      id: driverId,
+      name: driver.name,
+      phoneNumber: driver.phoneNumber,
+      motorcycleNumber: driver.motorcycleNumber,
+    },
+  };
+  const updateOrderStatus = vi.fn(
+    async (_scope: unknown, _id: string, status: Order['status']) => ({ ...onTheWay, status }),
+  );
+  const cubit = new OrdersCubit({
+    getOrders: vi.fn().mockResolvedValue(pageOf([onTheWay])),
+    updateOrderStatus,
+  });
+  cubit.setScope(scope);
+  await vi.waitFor(() => expect(cubit.getState().status).toBe('success'));
+
+  expect(await cubit.updateStatus(onTheWay.id, 'delivered')).toBe(true);
+  expect(updateOrderStatus).toHaveBeenLastCalledWith(
+    scope, onTheWay.id, 'delivered', undefined, undefined,
+  );
+  expect(cubit.getState().orders[0].status).toBe('delivered');
+  cubit.clearScope();
+
+  const ready: Order = {
+    ...readyOrder,
+    deliveryDriverId: driverId,
+    deliveryDriver: {
+      id: driverId,
+      name: driver.name,
+      phoneNumber: driver.phoneNumber,
+      motorcycleNumber: driver.motorcycleNumber,
+    },
+  };
+  const cancelUpdate = vi.fn(async (_scope: unknown, _id: string, status: Order['status']) => ({ ...ready, status }));
+  const cubit2 = new OrdersCubit({
+    getOrders: vi.fn().mockResolvedValue(pageOf([ready])),
+    updateOrderStatus: cancelUpdate,
+  });
+  cubit2.setScope(scope);
+  await vi.waitFor(() => expect(cubit2.getState().status).toBe('success'));
+  expect(await cubit2.updateStatus(ready.id, 'cancelled')).toBe(true);
+  expect(cancelUpdate).toHaveBeenLastCalledWith(scope, ready.id, 'cancelled', undefined, undefined);
+  cubit2.clearScope();
+});
+
 it('classifies the InstaPay settlement status from the API payload', () => {
   expect(instaPayPaymentState('paid')).toBe('paid');
   expect(instaPayPaymentState('Confirmed')).toBe('paid');

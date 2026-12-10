@@ -285,7 +285,10 @@ export function OrderDetailsPanel({
             {t('orders.advanceTo', { status: t(orderStatusMeta[nextStatus].labelKey) })}
           </Button>
         )}
-        {onUpdateStatus && canUpdate && order.status !== 'on_the_way' && (
+        {/* Cancelling (6) stays available while the order is running —
+            including after dispatch (on the way), where it is the only way to
+            close an order that can no longer be delivered. */}
+        {onUpdateStatus && canUpdate && (
           <Button
             variant="danger"
             size="sm"
