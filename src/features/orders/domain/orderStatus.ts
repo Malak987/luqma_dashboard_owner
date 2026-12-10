@@ -283,9 +283,9 @@ export function allowedOwnerStatuses(status: OrderStatus, type: OrderType): Orde
   // lifecycle lives in docs/api/order-status-flow.md.
   const next = getNextOrderStatus(status, type);
   if (next) allowed.push(next);
-  // The Owner may cancel (status 6) at any point before the order goes
-  // out for delivery; once dispatched or delivered it can no longer be
-  // cancelled from the dashboard.
-  if (status !== 'on_the_way') allowed.push('cancelled');
+  // The Owner may cancel (status 6) at any running point, including after
+  // the order went out, so a delivery that cannot be completed can still be
+  // closed. Only the terminal statuses (5 delivered / 6 cancelled) are final.
+  allowed.push('cancelled');
   return allowed;
 }

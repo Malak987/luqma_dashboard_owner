@@ -385,8 +385,17 @@ export class OrdersCubit {
     this.emit({ updatingId: id, updateError: null });
 
     try {
+      // Finish and cancel (5 / 6) are terminal: the live API only guarantees a
+      // driver on the dispatch step, and an order already sitting at 5/6 was
+      // rejected when the assigned driver travelled along with it. So the
+      // driver id is attached only up to dispatch (status <= 4) and is left
+      // out (null) for delivered/cancelled.
+      const driverId =
+        status === 'delivered' || status === 'cancelled'
+          ? undefined
+          : driver?.id ?? current.deliveryDriverId ?? undefined;
       const updated = await this.repository.updateOrderStatus(
-        scope, id, status, undefined, driver?.id ?? current.deliveryDriverId ?? undefined,
+        scope, id, status, undefined, driverId,
       );
       if (this.scopeRevision !== scopeRevision) {
         return false;

@@ -230,7 +230,10 @@ it('uses the verified backend order types and restricts Owner actions', () => {
   expect(allowedOwnerStatuses('confirmed', 'delivery')).not.toContain('pending');
   expect(allowedOwnerStatuses('confirmed', 'delivery')).toContain('cancelled');
   expect(allowedOwnerStatuses('preparing', 'dine_in')).toContain('cancelled');
-  expect(allowedOwnerStatuses('on_the_way', 'delivery')).not.toContain('cancelled');
+  // Cancelling stays available after dispatch so an undeliverable order can
+  // still be closed; only the terminal statuses are final.
+  expect(allowedOwnerStatuses('on_the_way', 'delivery')).toContain('cancelled');
+  expect(allowedOwnerStatuses('cancelled', 'delivery')).toEqual([]);
   expect(allowedOwnerStatuses('ready', 'pickup')).not.toContain('on_the_way');
   expect(allowedOwnerStatuses('delivered', 'delivery')).toEqual([]);
   // Sequential lifecycle: exactly one step forward — never jump to Ready.
@@ -240,7 +243,7 @@ it('uses the verified backend order types and restricts Owner actions', () => {
   expect(allowedOwnerStatuses('preparing', 'delivery')).not.toContain('delivered');
   expect(allowedOwnerStatuses('ready', 'delivery')).toEqual(['on_the_way', 'cancelled']);
   expect(allowedOwnerStatuses('ready', 'pickup')).toEqual(['delivered', 'cancelled']);
-  expect(allowedOwnerStatuses('on_the_way', 'delivery')).toEqual(['delivered']);
+  expect(allowedOwnerStatuses('on_the_way', 'delivery')).toEqual(['delivered', 'cancelled']);
   expect(allowedOwnerStatuses('cancelled', 'delivery')).toEqual([]);
 });
 
